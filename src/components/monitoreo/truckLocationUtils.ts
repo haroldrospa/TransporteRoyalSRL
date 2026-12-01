@@ -3,7 +3,7 @@ import { Cliente } from '@/types/cliente';
 import { getConduceCoordinates } from '@/utils/geo/distanceUtils';
 import { Usuario } from '@/types/usuarios';
 import { formatReadableDate } from '@/utils/dateFormatters';
-import { normalizeTruckCode, getRegionByTruck } from '@/utils/trucksByRegion';
+import { normalizeTruckCode, getRegionByTruck, getTrucksByRegion } from '@/utils/trucksByRegion';
 
 export interface TruckCurrentLocation {
   truckName: string;

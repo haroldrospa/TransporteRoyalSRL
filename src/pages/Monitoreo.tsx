@@ -14,7 +14,8 @@ import { getTruckColor } from '@/components/monitoreo/truckColors';
 import { normalizeTruckCode } from '@/utils/trucksByRegion';
 import { supabase } from '@/integrations/supabase/client';
 import { mapDbConduceToConduce } from '@/utils/mappers/conduceMappers';
-import { Loader2 } from 'lucide-react';
+import { GpsMonitoreoView } from '@/components/monitoreo/GpsMonitoreoView';
+import { Loader2, Satellite, Package } from 'lucide-react';
 
 const MONITOREO_CACHE_KEY = 'royal_monitoreo_active_cache';
 
@@ -37,6 +38,7 @@ const Monitoreo: React.FC = () => {
   const { conduces = [], regionActual, setRegionActual, getClienteByNumero, refreshData, loading } = useData();
   const { toast } = useToast();
 
+  const [activeView, setActiveView] = useState<'gps' | 'entregas'>('gps');
   const [users, setUsers] = useState<Usuario[]>([]);
   const [selectedTruck, setSelectedTruck] = useState<string | null>(null);
   const [focusTruckName, setFocusTruckName] = useState<string | null>(null);
@@ -45,8 +47,9 @@ const Monitoreo: React.FC = () => {
   const [fastConduces, setFastConduces] = useState<Conduce[]>(getInitialMonitoreoCache);
   const [isFastFetching, setIsFastFetching] = useState<boolean>(false);
 
-  // Fast fetch directo de Supabase para flota activa (~300ms) si no hay datos en tránsito aún
+  // Fast fetch directo de Supabase para flota activa (~300ms) solo en vista de entregas
   useEffect(() => {
+    if (activeView !== 'entregas') return;
     const hasTransitInData = Array.isArray(conduces) && conduces.some(c => c?.estado === 'En tránsito');
     if (!hasTransitInData && fastConduces.length === 0) {
       let isMounted = true;
@@ -106,14 +109,15 @@ const Monitoreo: React.FC = () => {
         isMounted = false;
       };
     }
-  }, [conduces, fastConduces.length]);
+  }, [activeView, conduces, fastConduces.length]);
 
-  // Cargar lista de usuarios para asociar choferes a cada camión
+  // Cargar lista de usuarios para asociar choferes a cada camión (solo en vista entregas)
   useEffect(() => {
+    if (activeView !== 'entregas' || users.length > 0) return;
     fetchUsers()
       .then((data) => setUsers(data || []))
       .catch((err) => console.warn('Could not load users for driver mapping:', err));
-  }, []);
+  }, [activeView, users.length]);
 
   // Determinar los conduces efectivos: los globales de DataContext o el cache/fast fetch
   const effectiveConduces = useMemo(() => {
@@ -336,6 +340,39 @@ const Monitoreo: React.FC = () => {
   return (
     <Layout>
       <div className="container mx-auto px-2 sm:px-4 py-3 space-y-3 max-w-[1600px]">
+        {/* Selector de modo en píldoras (DESIGN_SYSTEM.md): GPS real NSWOX + Rutas y Entregas */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveView('gps')}
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-medium border transition-colors ${
+              activeView === 'gps'
+                ? 'bg-royal-blue hover:bg-royal-blue/90 text-white border-royal-blue shadow-sm'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Satellite className={`h-3.5 w-3.5 ${activeView === 'gps' ? 'text-royal-yellow' : 'text-slate-500'}`} />
+            <span>GPS en Vivo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('entregas')}
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-medium border transition-colors ${
+              activeView === 'entregas'
+                ? 'bg-royal-blue hover:bg-royal-blue/90 text-white border-royal-blue shadow-sm'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Package className={`h-3.5 w-3.5 ${activeView === 'entregas' ? 'text-royal-yellow' : 'text-slate-500'}`} />
+            <span>Rutas y Bultos</span>
+          </button>
+        </div>
+
+        {activeView === 'gps' ? (
+          <GpsMonitoreoView />
+        ) : (
+          <>
         {/* Cabecera con Colores TransporteRoyal y Estadísticas de la Ruta del Día */}
         <MonitoreoHeaderStats
           totalCamiones={globalStats.totalCamiones}
@@ -443,6 +480,8 @@ const Monitoreo: React.FC = () => {
             />
           </div>
         </div>
+          </>
+        )}
       </div>
     </Layout>
   );
