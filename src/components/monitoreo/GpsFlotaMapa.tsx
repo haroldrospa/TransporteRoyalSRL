@@ -24,29 +24,55 @@ function createTruckDivIcon(camion: GpsCamion, isSelected: boolean): L.DivIcon {
   const meta = GPS_STATUS_META[camion.estado] || GPS_STATUS_META.offline;
   const heading = Number.isFinite(camion.rumbo) ? camion.rumbo : 0;
   const isMoving = camion.estado === 'online';
+  const facingWest = heading > 180 && heading < 360;
+  const borderColor = isSelected ? '#F5B942' : '#ffffff';
   const ringStyle = isSelected
     ? 'box-shadow: 0 0 0 4px rgba(10, 31, 68, 0.35), 0 4px 12px rgba(0,0,0,0.35);'
     : 'box-shadow: 0 2px 8px rgba(0,0,0,0.32);';
 
   const pulseHtml = isMoving
-    ? `<span style="position:absolute;inset:-6px;border-radius:9999px;background:${meta.color};opacity:0.35;" class="animate-ping"></span>`
+    ? `<span style="position:absolute;inset:1px;border-radius:9999px;background:${meta.color};opacity:0.35;" class="animate-ping"></span>`
     : '';
 
-  // SVG de camión visto desde arriba apuntando al Norte (0°) y rotado según "rumbo"
+  // Indicador exterior de rumbo (flecha en el borde del círculo rotada según heading)
+  const headingPointerHtml = `
+    <div style="
+      position:absolute;
+      inset:0;
+      transform:rotate(${heading}deg);
+      transition:transform 0.35s ease;
+      pointer-events:none;
+    ">
+      <div style="
+        position:absolute;
+        top:-3px;
+        left:50%;
+        transform:translateX(-50%);
+        width:0;
+        height:0;
+        border-left:5px solid transparent;
+        border-right:5px solid transparent;
+        border-bottom:8px solid ${meta.color};
+        filter:drop-shadow(0 -1px 0 #ffffff) drop-shadow(0 1px 1px rgba(0,0,0,0.25));
+      "></div>
+    </div>
+  `;
+
+  // SVG de camión de carga (vista lateral clara con furgón, cabina, parabrisas y ruedas)
   const html = `
-    <div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+    <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
       ${pulseHtml}
+      ${headingPointerHtml}
       <div style="
         position:relative;
-        width:34px;
-        height:34px;
+        width:36px;
+        height:36px;
         border-radius:9999px;
         background:${meta.color};
-        border:2.5px solid ${isSelected ? '#F5B942' : '#ffffff'};
+        border:2.5px solid ${borderColor};
         display:flex;
         align-items:center;
         justify-content:center;
-        transition:transform 0.25s ease;
         ${ringStyle}
       ">
         <svg
@@ -55,18 +81,24 @@ function createTruckDivIcon(camion: GpsCamion, isSelected: boolean): L.DivIcon {
           viewBox="0 0 24 24"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          style="transform:rotate(${heading}deg);transition:transform 0.35s ease;"
+          style="transform:${facingWest ? 'scaleX(-1)' : 'none'};"
         >
-          <!-- Flecha direccional frontal -->
-          <path d="M12 1.5L15.2 5.2H8.8L12 1.5Z" fill="#ffffff"/>
+          <!-- Furgón / caja del camión -->
+          <rect x="2" y="6" width="12.5" height="9.2" rx="1.4" fill="#ffffff"/>
           <!-- Cabina delantera -->
-          <rect x="8" y="5.5" width="8" height="4.8" rx="1.6" fill="#ffffff"/>
-          <!-- Parabrisas -->
-          <rect x="9.3" y="6.6" width="5.4" height="2" rx="0.7" fill="${meta.color}" fill-opacity="0.85"/>
-          <!-- Caja de carga -->
-          <rect x="7.4" y="10.8" width="9.2" height="10.2" rx="1.4" fill="#ffffff" fill-opacity="0.95"/>
-          <!-- Línea divisoria trasera -->
-          <line x1="9" y1="19" x2="15" y2="19" stroke="${meta.color}" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M14.8 8.4h3.5c.7 0 1.3.4 1.6 1l1.7 2.7c.2.4.4.8.4 1.3v1.8c0 .5-.4.9-.9.9h-6.3V8.4z" fill="#ffffff"/>
+          <!-- Ventana de cabina -->
+          <path d="M16.1 9.7h2l1.4 2.2h-3.4V9.7z" fill="${meta.color}"/>
+          <!-- Chasis inferior -->
+          <rect x="2.4" y="14.6" width="19.2" height="1.5" rx="0.5" fill="#ffffff"/>
+          <!-- Rueda trasera -->
+          <circle cx="7" cy="16.6" r="2.9" fill="${meta.color}"/>
+          <circle cx="7" cy="16.6" r="2.05" fill="#ffffff"/>
+          <circle cx="7" cy="16.6" r="0.85" fill="${meta.color}"/>
+          <!-- Rueda delantera -->
+          <circle cx="17.8" cy="16.6" r="2.9" fill="${meta.color}"/>
+          <circle cx="17.8" cy="16.6" r="2.05" fill="#ffffff"/>
+          <circle cx="17.8" cy="16.6" r="0.85" fill="${meta.color}"/>
         </svg>
       </div>
     </div>
@@ -75,10 +107,10 @@ function createTruckDivIcon(camion: GpsCamion, isSelected: boolean): L.DivIcon {
   return L.divIcon({
     html,
     className: 'custom-leaflet-marker',
-    iconSize: [38, 38],
-    iconAnchor: [19, 19],
-    tooltipAnchor: [0, -20],
-    popupAnchor: [0, -22],
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    tooltipAnchor: [0, -22],
+    popupAnchor: [0, -24],
   });
 }
 

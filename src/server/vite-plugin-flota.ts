@@ -19,6 +19,7 @@ const SERVER_ENV_KEYS = [
   'NSWOX_EMAIL',
   'NSWOX_PASS',
   'SESSION_SECRET',
+  'MONITOREO_ADMIN_PIN',
   'VITE_SUPABASE_URL',
   'VITE_SUPABASE_ANON_KEY',
   'VITE_SUPABASE_PUBLISHABLE_KEY',
@@ -75,6 +76,7 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
 
   let flotaHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
   let sessionHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
+  let unlockHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
 
   const getFlotaHandler = () => {
     if (!flotaHandlerPromise) {
@@ -92,6 +94,14 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
     return sessionHandlerPromise;
   };
 
+  const getUnlockHandler = () => {
+    if (!unlockHandlerPromise) {
+      const target = pathToFileURL(path.resolve(process.cwd(), 'api/monitoreo/unlock.js')).href;
+      unlockHandlerPromise = import(/* @vite-ignore */ target);
+    }
+    return unlockHandlerPromise;
+  };
+
   return {
     name: 'vite-plugin-flota-api',
     configureServer(server: ViteDevServer) {
@@ -99,7 +109,11 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
         const rawUrl = req.url || '';
         const pathname = rawUrl.split('?')[0];
 
-        if (pathname !== '/api/flota' && pathname !== '/api/auth/session') {
+        if (
+          pathname !== '/api/flota' &&
+          pathname !== '/api/auth/session' &&
+          pathname !== '/api/monitoreo/unlock'
+        ) {
           return next();
         }
 
@@ -124,6 +138,12 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
 
           if (pathname === '/api/auth/session') {
             const mod = await getSessionHandler();
+            await mod.default(vReq, vRes);
+            return;
+          }
+
+          if (pathname === '/api/monitoreo/unlock') {
+            const mod = await getUnlockHandler();
             await mod.default(vReq, vRes);
             return;
           }

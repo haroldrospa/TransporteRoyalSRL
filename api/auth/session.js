@@ -3,6 +3,7 @@ import {
   signSessionToken,
   buildSessionCookie,
   buildClearSessionCookie,
+  buildClearMonitoreoCookie,
   isSecureRequest,
   verifyRequestAuth,
 } from '../_session.js';
@@ -40,7 +41,10 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'DELETE') {
-    res.setHeader('Set-Cookie', buildClearSessionCookie(secure));
+    res.setHeader('Set-Cookie', [
+      buildClearSessionCookie(secure),
+      buildClearMonitoreoCookie(secure),
+    ]);
     return res.status(200).json({ ok: true });
   }
 

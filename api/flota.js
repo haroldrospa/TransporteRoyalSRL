@@ -1,4 +1,4 @@
-import { verifyRequestAuth } from './_session.js';
+import { verifyRequestAuth, verifyMonitoreoAccess } from './_session.js';
 import { getFlotaFromNswox } from './_nswox.js';
 
 export default async function handler(req, res) {
@@ -23,7 +23,14 @@ export default async function handler(req, res) {
     });
   }
 
-  // 2. Consultar NSWOX (con caché en memoria de 10s y reintento único si expira el hash)
+  // 2. Validar clave administrativa de monitoreo desbloqueada
+  if (!verifyMonitoreoAccess(req, auth.user?.uid)) {
+    return res.status(403).json({
+      error: 'Acceso bloqueado. Ingresa la clave de administrador en la sección de Monitoreo.',
+    });
+  }
+
+  // 3. Consultar NSWOX (con caché en memoria de 10s y reintento único si expira el hash)
   try {
     const data = await getFlotaFromNswox();
     return res.status(200).json(data);

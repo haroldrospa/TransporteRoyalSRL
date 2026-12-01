@@ -22,7 +22,11 @@ import { GpsFlotaPanel } from './GpsFlotaPanel';
 
 const AUTO_REFRESH_MS = 15_000;
 
-export const GpsMonitoreoView: React.FC = () => {
+interface GpsMonitoreoViewProps {
+  onLockRequired?: () => void;
+}
+
+export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequired }) => {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
@@ -62,6 +66,11 @@ export const GpsMonitoreoView: React.FC = () => {
       if (res.status === 401) {
         setAuthExpired(true);
         setErrorMessage('Tu sesión en el servidor expiró o no está activa. Inicia sesión nuevamente para consultar el GPS.');
+        return;
+      }
+
+      if (res.status === 403) {
+        onLockRequired?.();
         return;
       }
 
