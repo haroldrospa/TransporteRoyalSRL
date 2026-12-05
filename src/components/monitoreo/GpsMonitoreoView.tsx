@@ -19,14 +19,19 @@ import {
 } from './gpsTypes';
 import { GpsFlotaMapa } from './GpsFlotaMapa';
 import { GpsFlotaPanel } from './GpsFlotaPanel';
+import { GpsVehiculoDock } from './GpsVehiculoDock';
 
 const AUTO_REFRESH_MS = 15_000;
 
 interface GpsMonitoreoViewProps {
   onLockRequired?: () => void;
+  onViewRecorrido?: (deviceId: string | number) => void;
 }
 
-export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequired }) => {
+export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({
+  onLockRequired,
+  onViewRecorrido,
+}) => {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
@@ -90,6 +95,16 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
         : [];
 
       setCamiones(list);
+      setSelectedId((prev) => {
+        if (prev !== null && list.some((c) => String(c.id) === String(prev))) {
+          return prev;
+        }
+        const firstMoving = list.find((c) => c.estado === 'online');
+        const firstEngine = list.find((c) => c.estado === 'engine');
+        const firstAny = list[0];
+        const picked = firstMoving || firstEngine || firstAny;
+        return picked ? picked.id : null;
+      });
       setLastUpdated(
         (!Array.isArray(data) && data?.actualizado) || new Date().toISOString()
       );
@@ -180,30 +195,35 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
     setSelectedId(id);
   }, []);
 
+  const selectedCamion = useMemo(
+    () => camiones.find((c) => selectedId !== null && String(c.id) === String(selectedId)) || null,
+    [camiones, selectedId]
+  );
+
   const handleReLogin = () => {
     logout();
     navigate('/login', { replace: true, state: { from: { pathname: '/monitoreo' } } });
   };
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-2 lg:flex-1 lg:min-h-0">
       {/* Barra de resumen compacta (DESIGN_SYSTEM.md) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-royal-blue text-royal-yellow flex items-center justify-center shadow-xs shrink-0">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-royal-blue text-royal-yellow flex items-center justify-center shadow-xs shrink-0">
             <Radio className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+              <h1 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight leading-none">
                 Monitoreo GPS de Flota
               </h1>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 En vivo · 15s
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
               <Clock className="h-3 w-3 shrink-0" />
               <span>
                 Última actualización:{' '}
@@ -217,7 +237,7 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
 
         {/* Resumen rápido en línea + botón actualizar */}
         <div className="flex flex-wrap items-center gap-2 ml-auto">
-          <div className="hidden md:flex items-center gap-3 bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 rounded-full px-3.5 py-1.5 text-xs">
+          <div className="hidden md:flex items-center gap-3 bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 rounded-full px-3 py-1 text-xs">
             <span className="text-slate-500">
               Total <strong className="text-slate-900 dark:text-white ml-0.5">{camiones.length}</strong>
             </span>
@@ -238,7 +258,7 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
             size="sm"
             onClick={() => fetchFlota(true)}
             disabled={isRefreshing}
-            className="h-8 px-3 text-xs font-medium bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+            className="h-7 px-2.5 text-xs font-medium bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             Actualizar
@@ -250,7 +270,7 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200"
+          className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0"
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
@@ -284,10 +304,10 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
 
       {/* Layout responsive:
           - Móvil (< lg): Panel/Lista ARRIBA (colapsable) y Mapa DEBAJO
-          - Escritorio (lg+): Mapa a la izquierda (8-9 cols) y Panel lateral a la derecha (4-3 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          - Escritorio (lg+): Mapa a la izquierda (8-9 cols) y Panel lateral a la derecha (4-3 cols) sin scroll de página */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start lg:items-stretch lg:flex-1 lg:min-h-0">
         {/* Panel lateral / Lista (order-1 en móvil, order-2 en desktop) */}
-        <div className="order-1 lg:order-2 lg:col-span-4 xl:col-span-3 w-full">
+        <div className="order-1 lg:order-2 lg:col-span-4 xl:col-span-3 w-full lg:h-full lg:min-h-0">
           <GpsFlotaPanel
             allCamiones={camiones}
             filteredCamiones={filteredCamiones}
@@ -298,20 +318,24 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({ onLockRequir
             onStatusFilterChange={setStatusFilter}
             selectedId={selectedId}
             onSelectTruck={handleSelectFromList}
+            onViewRecorrido={onViewRecorrido}
             isLoading={isLoading}
             mobileExpanded={mobileExpanded}
             onToggleMobileExpanded={() => setMobileExpanded((prev) => !prev)}
           />
         </div>
 
-        {/* Mapa principal (order-2 en móvil, order-1 en desktop) */}
-        <div className="order-2 lg:order-1 lg:col-span-8 xl:col-span-9 w-full">
-          <GpsFlotaMapa
-            camiones={filteredCamiones}
-            selectedId={selectedId}
-            focusRequest={focusRequest}
-            onSelectTruck={handleSelectFromMap}
-          />
+        {/* Mapa principal + Tablero horizontal de velocidad, datos y 3 cámaras debajo */}
+        <div className="order-2 lg:order-1 lg:col-span-8 xl:col-span-9 w-full lg:h-full lg:min-h-0 flex flex-col gap-2">
+          <div className="flex-1 min-h-0">
+            <GpsFlotaMapa
+              camiones={filteredCamiones}
+              selectedId={selectedId}
+              focusRequest={focusRequest}
+              onSelectTruck={handleSelectFromMap}
+            />
+          </div>
+          <GpsVehiculoDock camion={selectedCamion} />
         </div>
       </div>
     </div>

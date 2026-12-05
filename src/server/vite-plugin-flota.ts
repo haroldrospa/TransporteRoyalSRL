@@ -77,6 +77,7 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
   hydrateServerEnv(env);
 
   let flotaHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
+  let flotaRecorridoHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
   let sessionHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
   let unlockHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
   let extractConduceHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
@@ -87,6 +88,14 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
       flotaHandlerPromise = import(/* @vite-ignore */ target);
     }
     return flotaHandlerPromise;
+  };
+
+  const getFlotaRecorridoHandler = () => {
+    if (!flotaRecorridoHandlerPromise) {
+      const target = pathToFileURL(path.resolve(process.cwd(), 'api/flota-recorrido.js')).href;
+      flotaRecorridoHandlerPromise = import(/* @vite-ignore */ target);
+    }
+    return flotaRecorridoHandlerPromise;
   };
 
   const getSessionHandler = () => {
@@ -118,10 +127,11 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url || '';
-        const pathname = rawUrl.split('?')[0];
+        const [pathname, searchStr] = rawUrl.split('?');
 
         if (
           pathname !== '/api/flota' &&
+          pathname !== '/api/flota-recorrido' &&
           pathname !== '/api/auth/session' &&
           pathname !== '/api/monitoreo/unlock' &&
           pathname !== '/api/extract-conduce'
@@ -132,6 +142,15 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
         try {
           const vReq = req as VercelLikeReq;
           const vRes = enhanceResponse(res);
+
+          const queryObj: Record<string, string> = {};
+          if (searchStr) {
+            const params = new URLSearchParams(searchStr);
+            params.forEach((value, key) => {
+              queryObj[key] = value;
+            });
+          }
+          vReq.query = queryObj;
 
           if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
             const maxBodyBytes = pathname === '/api/extract-conduce' ? 10_000_000 : 1_000_000;
@@ -145,6 +164,12 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
 
           if (pathname === '/api/flota') {
             const mod = await getFlotaHandler();
+            await mod.default(vReq, vRes);
+            return;
+          }
+
+          if (pathname === '/api/flota-recorrido') {
+            const mod = await getFlotaRecorridoHandler();
             await mod.default(vReq, vRes);
             return;
           }

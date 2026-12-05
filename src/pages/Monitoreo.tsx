@@ -15,8 +15,9 @@ import { normalizeTruckCode } from '@/utils/trucksByRegion';
 import { supabase } from '@/integrations/supabase/client';
 import { mapDbConduceToConduce } from '@/utils/mappers/conduceMappers';
 import { GpsMonitoreoView } from '@/components/monitoreo/GpsMonitoreoView';
+import { GpsRecorridoView } from '@/components/monitoreo/GpsRecorridoView';
 import { MonitoreoPinGate } from '@/components/monitoreo/MonitoreoPinGate';
-import { Loader2, Satellite, Package, Lock } from 'lucide-react';
+import { Loader2, Satellite, Package, Lock, Route } from 'lucide-react';
 
 const MONITOREO_CACHE_KEY = 'royal_monitoreo_active_cache';
 
@@ -42,7 +43,8 @@ const Monitoreo: React.FC = () => {
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
   const [checkingAccess, setCheckingAccess] = useState<boolean>(true);
   const [sessionExpiredOnGate, setSessionExpiredOnGate] = useState<boolean>(false);
-  const [activeView, setActiveView] = useState<'gps' | 'entregas'>('gps');
+  const [activeView, setActiveView] = useState<'gps' | 'recorrido' | 'entregas'>('gps');
+  const [recorridoDeviceId, setRecorridoDeviceId] = useState<string | number | null>(null);
   const [users, setUsers] = useState<Usuario[]>([]);
   const [selectedTruck, setSelectedTruck] = useState<string | null>(null);
   const [focusTruckName, setFocusTruckName] = useState<string | null>(null);
@@ -383,8 +385,15 @@ const Monitoreo: React.FC = () => {
     setFocusTruckName(truckName);
   }, []);
 
+  const isGpsFullHeight = !checkingAccess && isUnlocked && (activeView === 'gps' || activeView === 'recorrido');
+
+  const handleOpenRecorridoForTruck = useCallback((deviceId: string | number) => {
+    setRecorridoDeviceId(deviceId);
+    setActiveView('recorrido');
+  }, []);
+
   return (
-    <Layout>
+    <Layout fullHeight={isGpsFullHeight}>
       {checkingAccess ? (
         <div className="min-h-[calc(100vh-140px)] flex items-center justify-center">
           <div className="flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-300">
@@ -401,14 +410,20 @@ const Monitoreo: React.FC = () => {
           }}
         />
       ) : (
-      <div className="container mx-auto px-2 sm:px-4 py-3 space-y-3 max-w-[1600px]">
+      <div
+        className={`w-full mx-auto max-w-[1680px] ${
+          isGpsFullHeight
+            ? 'px-1 sm:px-2 lg:px-0 py-1 lg:py-0 flex flex-col gap-2 lg:flex-1 lg:min-h-0'
+            : 'container px-2 sm:px-4 py-3 space-y-3'
+        }`}
+      >
         {/* Selector de modo en píldoras (DESIGN_SYSTEM.md): GPS real NSWOX + Rutas y Entregas */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveView('gps')}
-              className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-medium border transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
                 activeView === 'gps'
                   ? 'bg-royal-blue hover:bg-royal-blue/90 text-white border-royal-blue shadow-sm'
                   : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -420,8 +435,21 @@ const Monitoreo: React.FC = () => {
 
             <button
               type="button"
+              onClick={() => setActiveView('recorrido')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
+                activeView === 'recorrido'
+                  ? 'bg-royal-blue hover:bg-royal-blue/90 text-white border-royal-blue shadow-sm'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Route className={`h-3.5 w-3.5 ${activeView === 'recorrido' ? 'text-royal-yellow' : 'text-slate-500'}`} />
+              <span>Recorrido del Día</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveView('entregas')}
-              className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-medium border transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
                 activeView === 'entregas'
                   ? 'bg-royal-blue hover:bg-royal-blue/90 text-white border-royal-blue shadow-sm'
                   : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -435,7 +463,7 @@ const Monitoreo: React.FC = () => {
           <button
             type="button"
             onClick={handleLockMonitoreo}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:text-slate-900 transition-colors"
             title="Volver a pedir clave administrativa"
           >
             <Lock className="h-3.5 w-3.5" />
@@ -444,7 +472,15 @@ const Monitoreo: React.FC = () => {
         </div>
 
         {activeView === 'gps' ? (
-          <GpsMonitoreoView onLockRequired={() => setIsUnlocked(false)} />
+          <GpsMonitoreoView
+            onLockRequired={() => setIsUnlocked(false)}
+            onViewRecorrido={handleOpenRecorridoForTruck}
+          />
+        ) : activeView === 'recorrido' ? (
+          <GpsRecorridoView
+            initialDeviceId={recorridoDeviceId}
+            onLockRequired={() => setIsUnlocked(false)}
+          />
         ) : (
           <>
         {/* Cabecera con Colores TransporteRoyal y Estadísticas de la Ruta del Día */}

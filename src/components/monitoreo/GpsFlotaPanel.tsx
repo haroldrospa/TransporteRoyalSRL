@@ -12,6 +12,7 @@ import {
   Clock,
   User as UserIcon,
   X,
+  Route,
 } from 'lucide-react';
 import {
   GpsCamion,
@@ -31,6 +32,7 @@ interface GpsFlotaPanelProps {
   onStatusFilterChange: (status: GpsEstado | 'todos') => void;
   selectedId: string | number | null;
   onSelectTruck: (camion: GpsCamion) => void;
+  onViewRecorrido?: (deviceId: string | number) => void;
   isLoading: boolean;
   mobileExpanded: boolean;
   onToggleMobileExpanded: () => void;
@@ -46,14 +48,15 @@ export const GpsFlotaPanel: React.FC<GpsFlotaPanelProps> = ({
   onStatusFilterChange,
   selectedId,
   onSelectTruck,
+  onViewRecorrido,
   isLoading,
   mobileExpanded,
   onToggleMobileExpanded,
 }) => {
   return (
-    <Card className="border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col bg-white dark:bg-slate-900 rounded-xl overflow-hidden">
+    <Card className="border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col bg-white dark:bg-slate-900 rounded-xl overflow-hidden lg:h-full lg:min-h-0">
       {/* Cabecera con total y toggle colapsable en móvil */}
-      <CardHeader className="p-3 pb-2.5 border-b border-slate-100 dark:border-slate-800 space-y-2.5">
+      <CardHeader className="p-2.5 pb-2 border-b border-slate-100 dark:border-slate-800 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-royal-blue text-royal-yellow flex items-center justify-center shrink-0">
@@ -184,8 +187,8 @@ export const GpsFlotaPanel: React.FC<GpsFlotaPanelProps> = ({
       </CardHeader>
 
       {/* Lista de camiones (colapsable en móvil, siempre visible en desktop) */}
-      <CardContent className={`p-2 flex-1 min-h-0 ${mobileExpanded ? 'block' : 'hidden'} lg:block`}>
-        <ScrollArea className="h-[290px] sm:h-[340px] lg:h-[calc(100vh-445px)] lg:min-h-[340px] pr-2">
+      <CardContent className={`p-2 flex-1 min-h-0 ${mobileExpanded ? 'flex flex-col' : 'hidden'} lg:flex lg:flex-col`}>
+        <ScrollArea className="h-[290px] sm:h-[340px] lg:h-full lg:min-h-0 lg:flex-1 pr-2">
           <div className="space-y-1.5">
             {isLoading && allCamiones.length === 0 ? (
               <div className="space-y-2 p-1">
@@ -262,15 +265,31 @@ export const GpsFlotaPanel: React.FC<GpsFlotaPanelProps> = ({
                       </span>
                     </div>
 
-                    {/* Fila inferior: tiempo detenido / última actualización */}
+                    {/* Fila inferior: tiempo detenido / última actualización + botón Recorrido */}
                     <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
                       <span className="truncate">
                         {camion.detenido ? `Detenido: ${camion.detenido}` : camion.direccion || 'En operación'}
                       </span>
-                      <span className="inline-flex items-center gap-1 shrink-0">
-                        <Clock className="h-2.5 w-2.5" />
-                        {formatEsDoTime(camion.actualizado)}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-2.5 w-2.5" />
+                          {formatEsDoTime(camion.actualizado)}
+                        </span>
+                        {onViewRecorrido && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onViewRecorrido(camion.id);
+                            }}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-royal-blue/10 text-royal-blue dark:text-royal-yellow hover:bg-royal-blue hover:text-white font-semibold transition-colors cursor-pointer"
+                            title="Ver recorrido y entregas del día"
+                          >
+                            <Route className="h-2.5 w-2.5" />
+                            <span>Ruta</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

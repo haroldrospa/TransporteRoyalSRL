@@ -8,9 +8,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
 
 type LayoutProps = {
   children: ReactNode;
+  fullHeight?: boolean;
 };
 
-const Layout = ({ children }: LayoutProps) => {
+const Layout = ({ children, fullHeight = false }: LayoutProps) => {
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,13 +58,24 @@ const Layout = ({ children }: LayoutProps) => {
   const navLinks = getNavLinks(user);
   
   return (
-    <div className="min-h-screen flex flex-col bg-background" translate="no">
+    <div
+      className={`${
+        fullHeight
+          ? 'min-h-screen lg:h-dvh lg:overflow-hidden'
+          : 'min-h-screen'
+      } flex flex-col bg-background`}
+      translate="no"
+    >
       <Header user={user} onLogout={logout} />
       
       {/* Mobile navigation is handled entirely by the Sidebar (MobileMenu) inside Header */}
       
-      <main className={`flex-1 w-full max-w-[1800px] mx-auto py-3 ${isMobile ? 'px-2' : 'px-4 md:px-6 lg:px-8'} overflow-x-hidden`}>
-        <div className="animate-fade-in">
+      <main
+        className={`flex-1 w-full max-w-[1800px] mx-auto ${
+          fullHeight ? 'py-2 lg:py-2 lg:min-h-0 lg:flex lg:flex-col lg:overflow-hidden' : 'py-3'
+        } ${isMobile ? 'px-2' : 'px-4 md:px-6 lg:px-8'} overflow-x-hidden`}
+      >
+        <div className={`animate-fade-in ${fullHeight ? 'lg:flex-1 lg:min-h-0 lg:flex lg:flex-col' : ''}`}>
           {children}
         </div>
       </main>

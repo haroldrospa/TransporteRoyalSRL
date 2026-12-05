@@ -230,11 +230,19 @@ export const GpsFlotaMapa: React.FC<GpsFlotaMapaProps> = ({
     };
     document.addEventListener('fullscreenchange', handleFsChange);
 
-    // Asegurar tamaño correcto tras layout responsive
+    // Asegurar tamaño correcto tras layout responsive y cambios de tamaño del contenedor
     const resizeTimer = setTimeout(() => map.invalidateSize(), 200);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(mapContainerRef.current);
+    }
 
     return () => {
       clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       document.removeEventListener('fullscreenchange', handleFsChange);
       markersRef.current.clear();
       try {
@@ -353,10 +361,10 @@ export const GpsFlotaMapa: React.FC<GpsFlotaMapaProps> = ({
   return (
     <Card
       ref={wrapperRef}
-      className="border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden relative bg-white dark:bg-slate-900 rounded-xl"
+      className="border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden relative bg-white dark:bg-slate-900 rounded-xl flex flex-col lg:h-full lg:min-h-0"
     >
       {/* Barra superior del mapa con identidad Transporte Royal */}
-      <div className="px-3 py-2 bg-royal-blue text-white flex flex-wrap items-center justify-between gap-2 text-xs border-b border-white/10">
+      <div className="px-3 py-1.5 bg-royal-blue text-white flex flex-wrap items-center justify-between gap-2 text-xs border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2">
           <Compass className="h-4 w-4 text-royal-yellow shrink-0" />
           <span className="font-semibold tracking-tight">Mapa Satelital GPS</span>
@@ -400,7 +408,7 @@ export const GpsFlotaMapa: React.FC<GpsFlotaMapaProps> = ({
       <div
         ref={mapContainerRef}
         className={`w-full z-0 ${
-          isFullscreen ? 'h-[calc(100vh-44px)]' : 'h-[58vh] min-h-[420px] lg:h-[calc(100vh-250px)] lg:min-h-[540px]'
+          isFullscreen ? 'h-[calc(100vh-40px)]' : 'h-[58vh] min-h-[380px] lg:h-auto lg:min-h-0 lg:flex-1'
         }`}
       />
     </Card>
