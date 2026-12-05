@@ -17,7 +17,7 @@ interface ConducesEnTransitoProps {
   setSelectedConduces: (ids: string[]) => void;
   clientes?: Cliente[];
   holidaysCacheVersion?: number;
-  onAssignComplete?: () => void;
+  onAssignComplete?: () => void | Promise<void>;
 }
 
 const ConducesEnTransito = ({

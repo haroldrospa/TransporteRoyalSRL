@@ -20,6 +20,11 @@ import { mapConduceToDbConduce } from '@/utils/mappers/conduceMappers';
 import { toast } from '@/hooks/use-toast';
 import { isAdministrator } from '@/utils/userPermissions';
 import { FileText, Printer, Plus, Trash2, CheckCircle2, ShieldAlert, ArrowLeft, Loader2, Pencil } from 'lucide-react';
+import {
+  AutoPhotoConduceUploader,
+  PendingPhotoConduce,
+  buildConduceFromMatch,
+} from '@/components/crear-conduces/AutoPhotoConduceUploader';
 
 const LABORATORIOS = ['Fersuaz', 'Taapharmaceutica', 'Innovacion Quimica', 'Krishpar Care Dominicana', 'LAM'];
 
@@ -76,6 +81,11 @@ export const CrearConduces: React.FC = () => {
   const [newClientAddress, setNewClientAddress] = useState('');
   const [newClientZone, setNewClientZone] = useState<'Norte' | 'Sur' | 'Este'>('Norte');
   const [isCreatingClient, setIsCreatingClient] = useState(false);
+
+  // Automatic Photo Upload States
+  const [pendingPhotoItems, setPendingPhotoItems] = useState<PendingPhotoConduce[]>([]);
+  const [activePendingForClientCreate, setActivePendingForClientCreate] = useState<PendingPhotoConduce | null>(null);
+  const [activePendingIdInForm, setActivePendingIdInForm] = useState<string | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -270,15 +280,57 @@ export const CrearConduces: React.FC = () => {
 
         // Update local list
         setClientes(prev => [createdClient, ...prev]);
-        
-        // Select the newly created client in the form
-        setSelectedClient(createdClient);
-        setSearchQuery(createdClient.razonSocial);
-        
-        toast({
-          title: "Cliente creado",
-          description: `El cliente "${createdClient.razonSocial}" (Código: ${createdClient.numeroCliente}) se ha registrado con éxito con Ruta 0.`,
-        });
+
+        // Si se creó desde una foto pendiente, intentar agregar ese conduce automáticamente
+        const pendingPhoto = activePendingForClientCreate;
+        if (pendingPhoto) {
+          const numConduce = (
+            pendingPhoto.extracted.numeroConduce ||
+            pendingPhoto.extracted.numeroFactura ||
+            ''
+          ).trim();
+          const alreadyExists = conducesCreados.some(c => c.numeroConduce.trim() === numConduce);
+
+          if (numConduce && !alreadyExists) {
+            const autoConduce = buildConduceFromMatch({
+              extracted: pendingPhoto.extracted,
+              client: createdClient,
+              address: createdClient.direccion || pendingPhoto.extracted.direccion || newClientAddress.trim(),
+              selectedLab,
+              lockedLab,
+              defaultFechaCarga: fechaCarga,
+            });
+            setConducesCreados(prev => [autoConduce, ...prev]);
+            setPendingPhotoItems(prev => prev.filter(p => p.id !== pendingPhoto.id));
+            toast({
+              title: "Cliente creado y conduce agregado",
+              description: `Se registró "${createdClient.razonSocial}" y se agregó el conduce ${autoConduce.numeroConduce} al listado.`,
+            });
+          } else {
+            // Faltaba No. Conduce: dejar cliente seleccionado y prellenar el formulario
+            setSelectedClient(createdClient);
+            setSearchQuery(createdClient.razonSocial);
+            setNumeroConduce(numConduce);
+            setNumeroFactura(pendingPhoto.extracted.numeroFactura || '');
+            setCantidadBultos(String(pendingPhoto.extracted.cantidadBultos || 1));
+            if (pendingPhoto.extracted.fecha) setFechaCarga(pendingPhoto.extracted.fecha);
+            setActivePendingIdInForm(pendingPhoto.id);
+            toast({
+              title: "Cliente creado",
+              description: `"${createdClient.razonSocial}" registrado. Completa el No. Conduce en el formulario para agregarlo.`,
+            });
+          }
+          setActivePendingForClientCreate(null);
+        } else {
+          // Select the newly created client in the form
+          setSelectedClient(createdClient);
+          setSearchQuery(createdClient.razonSocial);
+          
+          toast({
+            title: "Cliente creado",
+            description: `El cliente "${createdClient.razonSocial}" (Código: ${createdClient.numeroCliente}) se ha registrado con éxito con Ruta 0.`,
+          });
+        }
 
         // Reset dialog states
         setNewClientCode('');
@@ -357,6 +409,102 @@ export const CrearConduces: React.FC = () => {
   const totalBultosCount = useMemo(() => {
     return conducesCreados.reduce((sum, item) => sum + item.cantidadBultos, 0);
   }, [conducesCreados]);
+
+  const existingConduceNumbers = useMemo(() => {
+    return new Set(conducesCreados.map(c => c.numeroConduce.trim()));
+  }, [conducesCreados]);
+
+  // Auto-add conduce coming from photo extraction
+  const handleAutoAddConduce = useCallback(
+    (
+      conduce: Conduce,
+      options?: { updateClientAddress?: { clientId: string; address: string } }
+    ) => {
+      setConducesCreados(prev => {
+        if (prev.some(c => c.numeroConduce.trim() === conduce.numeroConduce.trim())) {
+          return prev;
+        }
+        return [conduce, ...prev];
+      });
+
+      if (options?.updateClientAddress) {
+        const { clientId, address } = options.updateClientAddress;
+        supabase
+          .from('clientes')
+          .update({
+            direccion: address,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', clientId)
+          .then(({ error }) => {
+            if (error) {
+              console.error('Error auto-updating client address from photo:', error);
+            } else {
+              setClientes(prev =>
+                prev.map(c => (c.id === clientId ? { ...c, direccion: address } : c))
+              );
+            }
+          });
+      }
+    },
+    []
+  );
+
+  // Pre-fill manual form from a pending photo item
+  const handlePrefillManualForm = useCallback(
+    (pending: PendingPhotoConduce) => {
+      const { extracted, match } = pending;
+
+      if (!lockedLab && extracted.laboratorio && LABORATORIOS.includes(extracted.laboratorio)) {
+        setSelectedLab(extracted.laboratorio);
+      }
+
+      if (match.cliente) {
+        setSelectedClient(match.cliente);
+        setSearchQuery(match.cliente.razonSocial);
+        setShowDropdown(false);
+        const existingAddr =
+          match.cliente.direccion?.trim() ||
+          (match.cliente.ubicacion && !isCoordinate(match.cliente.ubicacion)
+            ? match.cliente.ubicacion.trim()
+            : '');
+        setDireccionEscrita(existingAddr || extracted.direccion || '');
+      } else {
+        setSelectedClient(null);
+        setSearchQuery(extracted.establecimiento || extracted.cliente || '');
+        setShowDropdown(true);
+        setDireccionEscrita(extracted.direccion || '');
+      }
+
+      setNumeroConduce(extracted.numeroConduce || extracted.numeroFactura || '');
+      setNumeroFactura(extracted.numeroFactura || '');
+      setCantidadBultos(String(extracted.cantidadBultos || 1));
+      if (extracted.fecha) {
+        setFechaCarga(extracted.fecha);
+      }
+      setActivePendingIdInForm(pending.id);
+
+      toast({
+        title: 'Datos cargados al formulario',
+        description: 'Revisa los campos y presiona "+ Agregar Conduce".',
+      });
+    },
+    [lockedLab]
+  );
+
+  // Open Create Client modal pre-filled from a pending photo item
+  const handleRequestCreateClientFromPhoto = useCallback(
+    (pending: PendingPhotoConduce) => {
+      const nextNum = getNextClientNumber();
+      setNewClientCode(nextNum);
+      setNewClientSocial(pending.extracted.establecimiento || pending.extracted.cliente || '');
+      setNewClientCity((pending.extracted.ciudad || '').toUpperCase());
+      setNewClientAddress(pending.extracted.direccion || '');
+      setActivePendingForClientCreate(pending);
+      setIsCreateClientOpen(true);
+    },
+    [getNextClientNumber]
+  );
 
   // Handle adding a conduce to the list
   const handleAddConduce = (e: React.FormEvent) => {
@@ -448,6 +596,11 @@ export const CrearConduces: React.FC = () => {
     };
 
     setConducesCreados(prev => [newConduce, ...prev]);
+
+    if (activePendingIdInForm) {
+      setPendingPhotoItems(prev => prev.filter(p => p.id !== activePendingIdInForm));
+      setActivePendingIdInForm(null);
+    }
     
     // Reset specific form fields
     setNumeroConduce('');
@@ -746,7 +899,9 @@ export const CrearConduces: React.FC = () => {
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Crear Archivo de Conduces</h1>
               <p className="text-sm text-muted-foreground">
-                {lockedLab ? `Crea conduces manualmente para el lote de carga de ${lockedLab}.` : 'Crea conduces manualmente para el lote de carga del laboratorio.'}
+                {lockedLab
+                  ? `Crea conduces manualmente o subiendo fotos para el lote de carga de ${lockedLab}.`
+                  : 'Crea conduces manualmente o subiendo fotos para el lote de carga del laboratorio.'}
               </p>
             </div>
           </div>
@@ -759,8 +914,22 @@ export const CrearConduces: React.FC = () => {
         {/* Content grid */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           
-          {/* Column 1: Form (1/3 width) */}
+          {/* Column 1: Photo Upload + Manual Form (1/3 width) */}
           <div className="xl:col-span-1 space-y-6">
+            <AutoPhotoConduceUploader
+              clientes={clientes}
+              loadingClientes={loadingClientes}
+              selectedLab={selectedLab}
+              lockedLab={lockedLab}
+              defaultFechaCarga={fechaCarga}
+              existingConduceNumbers={existingConduceNumbers}
+              onAutoAddConduce={handleAutoAddConduce}
+              onPrefillManualForm={handlePrefillManualForm}
+              onRequestCreateClient={handleRequestCreateClientFromPhoto}
+              pendingItems={pendingPhotoItems}
+              setPendingItems={setPendingPhotoItems}
+            />
+
             <Card className="border-border/40 shadow-md">
               <CardHeader className="pb-3 border-b">
                 <CardTitle className="text-sm font-semibold text-royal-blue dark:text-white uppercase tracking-wider">
@@ -1128,7 +1297,13 @@ export const CrearConduces: React.FC = () => {
           </div>
         </div>
         {/* Create Client Dialog */}
-        <Dialog open={isCreateClientOpen} onOpenChange={setIsCreateClientOpen}>
+        <Dialog
+          open={isCreateClientOpen}
+          onOpenChange={(open) => {
+            setIsCreateClientOpen(open);
+            if (!open) setActivePendingForClientCreate(null);
+          }}
+        >
           <DialogContent className="max-w-md rounded-xl p-5 border border-border/40 shadow-lg bg-card">
             <DialogHeader className="pb-3 border-b">
               <DialogTitle className="text-base font-bold text-royal-blue dark:text-white">

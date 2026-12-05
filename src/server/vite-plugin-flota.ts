@@ -20,6 +20,8 @@ const SERVER_ENV_KEYS = [
   'NSWOX_PASS',
   'SESSION_SECRET',
   'MONITOREO_ADMIN_PIN',
+  'GEMINI_API_KEY',
+  'GEMINI_MODEL',
   'VITE_SUPABASE_URL',
   'VITE_SUPABASE_ANON_KEY',
   'VITE_SUPABASE_PUBLISHABLE_KEY',
@@ -34,12 +36,12 @@ function hydrateServerEnv(env: Record<string, string>) {
   }
 }
 
-function readRawBody(req: http.IncomingMessage): Promise<string> {
+function readRawBody(req: http.IncomingMessage, maxBytes = 1_000_000): Promise<string> {
   return new Promise((resolve, reject) => {
     let data = '';
     req.on('data', (chunk) => {
       data += chunk;
-      if (data.length > 1_000_000) {
+      if (data.length > maxBytes) {
         reject(new Error('Body too large'));
       }
     });
@@ -77,6 +79,7 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
   let flotaHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
   let sessionHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
   let unlockHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
+  let extractConduceHandlerPromise: Promise<{ default: (req: VercelLikeReq, res: VercelLikeRes) => Promise<void> }> | null = null;
 
   const getFlotaHandler = () => {
     if (!flotaHandlerPromise) {
@@ -102,6 +105,14 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
     return unlockHandlerPromise;
   };
 
+  const getExtractConduceHandler = () => {
+    if (!extractConduceHandlerPromise) {
+      const target = pathToFileURL(path.resolve(process.cwd(), 'api/extract-conduce.js')).href;
+      extractConduceHandlerPromise = import(/* @vite-ignore */ target);
+    }
+    return extractConduceHandlerPromise;
+  };
+
   return {
     name: 'vite-plugin-flota-api',
     configureServer(server: ViteDevServer) {
@@ -112,7 +123,8 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
         if (
           pathname !== '/api/flota' &&
           pathname !== '/api/auth/session' &&
-          pathname !== '/api/monitoreo/unlock'
+          pathname !== '/api/monitoreo/unlock' &&
+          pathname !== '/api/extract-conduce'
         ) {
           return next();
         }
@@ -122,7 +134,8 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
           const vRes = enhanceResponse(res);
 
           if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
-            const rawBody = await readRawBody(req);
+            const maxBodyBytes = pathname === '/api/extract-conduce' ? 10_000_000 : 1_000_000;
+            const rawBody = await readRawBody(req, maxBodyBytes);
             try {
               vReq.body = rawBody ? JSON.parse(rawBody) : {};
             } catch {
@@ -144,6 +157,12 @@ export function flotaApiPlugin(env: Record<string, string> = {}): Plugin {
 
           if (pathname === '/api/monitoreo/unlock') {
             const mod = await getUnlockHandler();
+            await mod.default(vReq, vRes);
+            return;
+          }
+
+          if (pathname === '/api/extract-conduce') {
+            const mod = await getExtractConduceHandler();
             await mod.default(vReq, vRes);
             return;
           }

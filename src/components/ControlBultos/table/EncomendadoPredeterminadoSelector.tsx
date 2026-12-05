@@ -20,7 +20,7 @@ interface EncomendadoPredeterminadoSelectorProps {
   numeroClientes: string[];
   clienteNombre?: string;
   currentPredeterminado?: string | null;
-  onUpdated?: (newTruck: string) => void;
+  onUpdated?: (newTruck: string) => void | Promise<void>;
   disabled?: boolean;
 }
 
@@ -32,13 +32,13 @@ export const EncomendadoPredeterminadoSelector: React.FC<EncomendadoPredetermina
   disabled = false
 }) => {
   const { updateClienteEncomendado } = useData();
-  const [selectedTruck, setSelectedTruck] = useState<string>(currentPredeterminado || '');
+  const [selectedTruck, setSelectedTruck] = useState<string>((currentPredeterminado || '').trim());
   const [isUpdating, setIsUpdating] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     if (!isUpdating && currentPredeterminado !== undefined) {
-      setSelectedTruck(currentPredeterminado || '');
+      setSelectedTruck((currentPredeterminado || '').trim());
     }
   }, [currentPredeterminado, isUpdating]);
 
@@ -50,25 +50,38 @@ export const EncomendadoPredeterminadoSelector: React.FC<EncomendadoPredetermina
     const cleanNew = (newTruck || '').trim();
     if (cleanNew === cleanCurrent) return;
 
+    const validNumbers = (numeroClientes || [])
+      .filter((n) => n && !String(n).startsWith('__sin_asignar__'))
+      .map((n) => String(n).trim())
+      .filter(Boolean);
+
+    if (validNumbers.length === 0 && !clienteNombre?.trim()) {
+      toast({
+        title: "Cliente sin código",
+        description: "No se puede asignar predeterminado porque este conduce no tiene un cliente registrado.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const previousTruck = cleanCurrent;
     setIsUpdating(true);
     setIsOpen(false);
     setSelectedTruck(cleanNew); // Optimistic UI update immediately
 
     try {
-      const validNumbers = numeroClientes.filter(
-        (n) => n && !n.startsWith('__sin_asignar__')
-      );
+      if (updateClienteEncomendado) {
+        await updateClienteEncomendado(validNumbers, cleanNew || null, clienteNombre);
+      } else {
+        const { data, error } = await supabase
+          .from('clientes')
+          .update({ encomendado: cleanNew || null })
+          .in('numero_cliente', validNumbers)
+          .select('id');
 
-      if (validNumbers.length > 0) {
-        if (updateClienteEncomendado) {
-          await updateClienteEncomendado(validNumbers, cleanNew || null);
-        } else {
-          const { error } = await supabase
-            .from('clientes')
-            .update({ encomendado: cleanNew || null })
-            .in('numero_cliente', validNumbers);
-
-          if (error) throw error;
+        if (error) throw error;
+        if (!data || data.length === 0) {
+          throw new Error('No se encontró el cliente en la base de datos.');
         }
       }
 
@@ -80,14 +93,14 @@ export const EncomendadoPredeterminadoSelector: React.FC<EncomendadoPredetermina
       });
 
       if (onUpdated) {
-        onUpdated(cleanNew);
+        await onUpdated(cleanNew);
       }
     } catch (err) {
       console.error('Error actualizando encomendado predeterminado:', err);
-      setSelectedTruck(cleanCurrent); // Revert on failure
+      setSelectedTruck(previousTruck); // Revert on failure
       toast({
-        title: "Error",
-        description: "No se pudo actualizar el encomendado predeterminado",
+        title: "Error al guardar predeterminado",
+        description: (err as Error)?.message || "No se pudo actualizar el encomendado predeterminado",
         variant: "destructive"
       });
     } finally {

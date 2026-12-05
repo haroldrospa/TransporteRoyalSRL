@@ -15,7 +15,7 @@ interface ConducesTableProps {
   toggleSelection: (conduceId: string) => void;
   setSelectedConduces: (ids: string[]) => void;
   clientes?: Cliente[];
-  onAssignComplete?: () => void;
+  onAssignComplete?: () => void | Promise<void>;
 }
 
 const ConducesTable = ({ conduces, selectedConduces, toggleSelection, setSelectedConduces, clientes, onAssignComplete }: ConducesTableProps) => {
@@ -47,13 +47,16 @@ const ConducesTable = ({ conduces, selectedConduces, toggleSelection, setSelecte
   const clienteEncomendadoMap = useMemo(() => {
     const map = new Map<string, string>();
     clientes?.forEach(cliente => {
-      if (cliente.encomendado && cliente.encomendado.trim()) {
-        const enc = cliente.encomendado.trim();
-        if (cliente.numeroCliente) {
-          map.set(String(cliente.numeroCliente).trim(), enc);
-        }
-        if (cliente.razonSocial) {
-          map.set(`name:${cliente.razonSocial.trim().toLowerCase()}`, enc);
+      const enc = (cliente.encomendado || '').trim();
+      if (cliente.numeroCliente) {
+        // Guardar incluso cadena vacía para distinguir un cliente conocido sin predeterminado
+        // de un cliente no encontrado (evita que otro registro con el mismo nombre lo sobrescriba)
+        map.set(String(cliente.numeroCliente).trim(), enc);
+      }
+      if (enc && cliente.razonSocial) {
+        const nameKey = `name:${cliente.razonSocial.trim().toLowerCase()}`;
+        if (!map.has(nameKey)) {
+          map.set(nameKey, enc);
         }
       }
     });

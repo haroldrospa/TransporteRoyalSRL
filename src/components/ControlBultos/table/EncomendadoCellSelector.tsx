@@ -1,75 +1,84 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   DropdownMenu, 
   DropdownMenuTrigger, 
   DropdownMenuContent, 
   DropdownMenuItem, 
   DropdownMenuSeparator,
-  DropdownMenuLabel,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuPortal
+  DropdownMenuLabel
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { Truck, Warehouse, ChevronDown, Check, Loader2, XCircle, Zap } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
-import { CAMIONES_DEFECTO, asignarConducesConDivisionRuta } from '@/services/rutasProgramacionService';
-import { getTruckWarehouse, getRegionByTruck, isTruckWarehouse } from '@/utils/trucksByRegion';
+import { CAMIONES_DEFECTO } from '@/services/rutasProgramacionService';
+import { getTruckWarehouse, isTruckWarehouse } from '@/utils/trucksByRegion';
 import { asignarEncomendado } from '@/services/conduceService';
 
 interface EncomendadoCellSelectorProps {
   conduceIds: string[];
   currentEncomendado?: string | null;
+  hasMixedAssignments?: boolean;
   predeterminado?: string | null;
-  onAssigned?: (newEncomendado: string) => void;
+  onAssigned?: (newEncomendado: string) => void | Promise<void>;
   disabled?: boolean;
 }
 
 const EncomendadoCellSelector: React.FC<EncomendadoCellSelectorProps> = ({
   conduceIds,
   currentEncomendado,
+  hasMixedAssignments = false,
   predeterminado,
   onAssigned,
   disabled = false
 }) => {
+  const [selectedEnc, setSelectedEnc] = useState<string>((currentEncomendado || '').trim());
   const [isUpdating, setIsUpdating] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
-  const cleanCurrent = (currentEncomendado || '').trim();
+  useEffect(() => {
+    if (!isUpdating) {
+      setSelectedEnc((currentEncomendado || '').trim());
+    }
+  }, [currentEncomendado, isUpdating]);
+
+  const cleanCurrent = (selectedEnc || '').trim();
   const isAssigned = cleanCurrent !== '';
   const isWh = isTruckWarehouse(cleanCurrent) || cleanCurrent.toLowerCase() === 'almacen';
 
   const handleSelect = async (newEnc: string) => {
-    if (newEnc === cleanCurrent) return;
+    const cleanNew = (newEnc || '').trim();
+    if (!hasMixedAssignments && cleanNew === cleanCurrent) return;
+    if (!conduceIds || conduceIds.length === 0) return;
+
+    const previousEnc = cleanCurrent;
     setIsUpdating(true);
     setIsOpen(false);
+    setSelectedEnc(cleanNew);
 
     try {
-      if (!newEnc) {
-        await asignarEncomendado(conduceIds, '', false);
+      await asignarEncomendado(conduceIds, cleanNew);
+
+      if (!cleanNew) {
         toast({
           title: "Asignación eliminada",
-          description: `Se removió la asignación de ${conduceIds.length} conduc(es)`,
+          description: `Se removió la asignación de ${conduceIds.length} conduce(s).`,
         });
       } else {
-        const res = await asignarConducesConDivisionRuta(conduceIds, newEnc, { prioridad: false });
-        if (res.success) {
-          toast({
-            title: "Encomendado asignado",
-            description: res.mensaje,
-          });
-        }
+        toast({
+          title: "Encomendado asignado",
+          description: `${conduceIds.length} conduce(s) asignado(s) directamente a ${cleanNew}.`,
+        });
       }
 
       if (onAssigned) {
-        onAssigned(newEnc);
+        await onAssigned(cleanNew);
       }
     } catch (err) {
       console.error('Error assigning encomendado from cell:', err);
+      setSelectedEnc(previousEnc);
       toast({
         title: "Error",
-        description: "No se pudo actualizar el encomendado",
+        description: "No se pudo actualizar el encomendado.",
         variant: "destructive"
       });
     } finally {
@@ -108,7 +117,7 @@ const EncomendadoCellSelector: React.FC<EncomendadoCellSelectorProps> = ({
                 className="text-amber-700 border-amber-400 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700 cursor-pointer flex items-center gap-1 transition-all hover:scale-105 active:scale-95 shadow-2xs text-xs font-bold py-0.5 px-2"
               >
                 <Warehouse className="h-3 w-3 text-amber-600 shrink-0" />
-                <span>{cleanCurrent}</span>
+                <span>{hasMixedAssignments ? `${cleanCurrent} (Mixto)` : cleanCurrent}</span>
                 <ChevronDown className="h-3 w-3 opacity-60 group-hover:opacity-100 transition-opacity" />
               </Badge>
             ) : (
@@ -116,7 +125,7 @@ const EncomendadoCellSelector: React.FC<EncomendadoCellSelectorProps> = ({
                 className="bg-green-600 hover:bg-green-700 text-white cursor-pointer flex items-center gap-1 transition-all hover:scale-105 active:scale-95 shadow-2xs text-xs font-bold py-0.5 px-2"
               >
                 <Truck className="h-3 w-3 shrink-0" />
-                <span>{cleanCurrent}</span>
+                <span>{hasMixedAssignments ? `${cleanCurrent} (Mixto)` : cleanCurrent}</span>
                 <ChevronDown className="h-3 w-3 opacity-60 group-hover:opacity-100 transition-opacity" />
               </Badge>
             )}

@@ -33,7 +33,7 @@ interface ClienteGroupRowProps {
   isGroupPartiallySelected: (group: ClienteGroup) => boolean;
   onToggleGroupSelection: (group: ClienteGroup) => void;
   getGroupRowColorClass: (group: ClienteGroup) => string;
-  onAssignComplete?: () => void;
+  onAssignComplete?: () => void | Promise<void>;
 }
 
 const ClienteGroupRow = ({
@@ -53,9 +53,12 @@ const ClienteGroupRow = ({
   const worstTime = transitTimes.reduce((worst, current) => 
     current.totalHours > worst.totalHours ? current : worst
   );
-  const encomendados = Array.from(
-    new Set(group.conduces.map(c => c.encomendado).filter(Boolean))
-  ) as string[];
+  const rawEncomendados = group.conduces.map(c => (c.encomendado || '').trim());
+  const uniqueEncomendados = Array.from(new Set(rawEncomendados));
+  const hasMixedAssignments = uniqueEncomendados.length > 1;
+  const groupCurrentEncomendado = hasMixedAssignments
+    ? (uniqueEncomendados.find(Boolean) || '')
+    : (uniqueEncomendados[0] || '');
   const classes = getTransitTimeClasses(worstTime.status);
 
   const ciudadesList = useMemo(() => {
@@ -128,7 +131,8 @@ const ClienteGroupRow = ({
               <span className="text-[9px] text-gray-400 uppercase tracking-wider font-bold mb-0.5">Asignado</span>
               <EncomendadoCellSelector
                 conduceIds={group.conduces.map(c => c.id)}
-                currentEncomendado={group.conduces[0]?.encomendado}
+                currentEncomendado={groupCurrentEncomendado}
+                hasMixedAssignments={hasMixedAssignments}
                 predeterminado={group.encomendadoPredeterminado}
                 onAssigned={onAssignComplete}
               />
@@ -225,7 +229,8 @@ const ClienteGroupRow = ({
       <TableCell className="hidden md:table-cell">
         <EncomendadoCellSelector
           conduceIds={group.conduces.map(c => c.id)}
-          currentEncomendado={group.conduces[0]?.encomendado}
+          currentEncomendado={groupCurrentEncomendado}
+          hasMixedAssignments={hasMixedAssignments}
           predeterminado={group.encomendadoPredeterminado}
           onAssigned={onAssignComplete}
         />

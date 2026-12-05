@@ -12,7 +12,7 @@ interface ConduceRowProps {
   isSelected: boolean;
   onToggleSelection: () => void;
   getRowColorClass: (conduce: Conduce) => string;
-  onAssignComplete?: () => void;
+  onAssignComplete?: () => void | Promise<void>;
 }
 
 const ConduceRow = ({ conduce, isSelected, onToggleSelection, getRowColorClass, onAssignComplete }: ConduceRowProps) => {

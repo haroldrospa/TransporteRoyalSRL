@@ -3,11 +3,22 @@ import { toast } from '@/hooks/use-toast';
 import { Region } from '@/types/conduces';
 import { getRegionByTruck } from '@/utils/trucksByRegion';
 import { clearUltraCache } from './ultraFastFetchConduces';
+import { clearControlBultosCache } from '@/services/controlBultos/fastControlBultosService';
 
-export async function asignarEncomendado(conduceIds: string[], encomendado: string, prioridad: boolean = false): Promise<void> {
+export async function asignarEncomendado(
+  conduceIds: string[],
+  encomendado: string,
+  prioridad?: boolean
+): Promise<void> {
   try {
-    const targetRegion = getRegionByTruck(encomendado);
-    const updates: { encomendado: string; prioridad: boolean; region?: Region } = { encomendado, prioridad };
+    const cleanEnc = (encomendado || '').trim();
+    const targetRegion = cleanEnc ? getRegionByTruck(cleanEnc) : null;
+    const updates: { encomendado: string | null; prioridad?: boolean; region?: Region } = {
+      encomendado: cleanEnc || null,
+    };
+    if (prioridad !== undefined) {
+      updates.prioridad = prioridad;
+    }
     if (targetRegion) {
       updates.region = targetRegion;
     }
@@ -19,8 +30,9 @@ export async function asignarEncomendado(conduceIds: string[], encomendado: stri
     
     if (error) throw error;
 
-    // Invalidate ultra cache so delivery views get fresh data
+    // Invalidate caches so delivery and Control Bultos views get fresh data
     clearUltraCache();
+    clearControlBultosCache();
   } catch (error) {
     console.error('Error asignando encomendado:', error);
     toast({

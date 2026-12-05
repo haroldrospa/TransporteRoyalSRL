@@ -76,7 +76,9 @@ export const groupConducesByClient = (
       if (!existingGroup.encomendadoPredeterminado && clienteEncomendadoMap) {
         const cleanNum = String(conduce.numeroCliente || '').trim();
         const cleanName = (conduce.razonSocial || existingGroup.razonSocial || '').trim().toLowerCase();
-        const match = clienteEncomendadoMap.get(cleanNum) || clienteEncomendadoMap.get(`name:${cleanName}`);
+        const match = clienteEncomendadoMap.has(cleanNum)
+          ? (clienteEncomendadoMap.get(cleanNum) || '')
+          : (clienteEncomendadoMap.get(`name:${cleanName}`) || '');
         if (match) {
           existingGroup.encomendadoPredeterminado = match;
         }
@@ -90,10 +92,11 @@ export const groupConducesByClient = (
       const cleanName = (conduce.razonSocial || '').trim().toLowerCase();
       const razonSocial = conduce.razonSocial?.trim() || clienteRazonSocialMap?.get(conduce.numeroCliente)?.trim() || '';
       
-      const predeterminado = 
-        clienteEncomendadoMap?.get(cleanNum) || 
-        clienteEncomendadoMap?.get(`name:${cleanName}`) || 
-        '';
+      const predeterminado = clienteEncomendadoMap
+        ? (clienteEncomendadoMap.has(cleanNum)
+            ? (clienteEncomendadoMap.get(cleanNum) || '')
+            : (clienteEncomendadoMap.get(`name:${cleanName}`) || ''))
+        : '';
 
       groups.push({
         numeroCliente: conduce.numeroCliente,
@@ -114,14 +117,19 @@ export const groupConducesByClient = (
   }, []).map((group) => {
     // Secondary sweep: ensure allNumeroClientes and name are thoroughly checked against clienteEncomendadoMap
     if (!group.encomendadoPredeterminado && clienteEncomendadoMap) {
+      let anyKnownByNum = false;
       for (const num of group.allNumeroClientes) {
-        const match = clienteEncomendadoMap.get(String(num || '').trim());
-        if (match) {
-          group.encomendadoPredeterminado = match;
-          break;
+        const cleanNum = String(num || '').trim();
+        if (clienteEncomendadoMap.has(cleanNum)) {
+          anyKnownByNum = true;
+          const match = clienteEncomendadoMap.get(cleanNum);
+          if (match) {
+            group.encomendadoPredeterminado = match;
+            break;
+          }
         }
       }
-      if (!group.encomendadoPredeterminado && group.razonSocial) {
+      if (!anyKnownByNum && !group.encomendadoPredeterminado && group.razonSocial) {
         const matchByName = clienteEncomendadoMap.get(`name:${group.razonSocial.trim().toLowerCase()}`);
         if (matchByName) {
           group.encomendadoPredeterminado = matchByName;

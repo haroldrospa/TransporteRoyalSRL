@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
-import { getBaseTruck, getRegionByTruck, getTruckWarehouse } from '@/utils/trucksByRegion';
+import { getBaseTruck, getRegionByTruck, getTruckWarehouse, isTruckWarehouse } from '@/utils/trucksByRegion';
 import { clearUltraCache } from './conduces/ultraFastFetchConduces';
+import { clearControlBultosCache } from './controlBultos/fastControlBultosService';
 
 export type DiaSemana = 1 | 2 | 3 | 4 | 5 | 6 | 0; // 1 = Lunes, ..., 6 = Sábado, 0 = Domingo
 
@@ -191,7 +192,7 @@ export async function asignarConducesConDivisionRuta(
           id: c.id,
           numeroConduce: c.numero_conduce,
           numeroCliente: c.numero_cliente,
-          ruta: '0',
+          ruta: undefined,
           ciudad: c.ciudad,
           encomendado: c.encomendado
         }));
@@ -256,6 +257,18 @@ export async function asignarConducesConDivisionRuta(
         baseTruck = getBaseTruck(encomendadoDestino);
       }
 
+      // Si el destino es un almacén específico de camión (ej: R04-Almacen), respetar el almacén sin reasignarlo a camión
+      if (encomendadoDestino !== 'AUTO_CLIENTE' && isTruckWarehouse(encomendadoDestino)) {
+        const cleanWh = encomendadoDestino.trim();
+        const whBaseTruck = getBaseTruck(cleanWh);
+        if (!gruposDestino[cleanWh]) {
+          gruposDestino[cleanWh] = { ids: [], esCamion: false, camionBase: whBaseTruck };
+        }
+        gruposDestino[cleanWh].ids.push(id);
+        countAlmacen++;
+        continue;
+      }
+
       // Si no hay camión base o es Almacén General explícito sin camión asignable
       if (!baseTruck || baseTruck.toLowerCase() === 'almacen') {
         const dest = 'Almacen';
@@ -269,7 +282,7 @@ export async function asignarConducesConDivisionRuta(
 
       // Es un camión válido: aplicar división inteligente según la ruta de hoy
       const rutaHoy = getRutaProgramadaHoy(programacion, baseTruck);
-      const conduceRoute = c?.ruta || cliente?.ruta || '0';
+      const conduceRoute = (c?.ruta && c.ruta !== '0') ? c.ruta : (cliente?.ruta || c?.ruta || '0');
 
       const matches = coincideRutaConProgramacion(conduceRoute, rutaHoy);
 
@@ -319,6 +332,7 @@ export async function asignarConducesConDivisionRuta(
 
     await Promise.all(updatePromises);
     clearUltraCache();
+    clearControlBultosCache();
 
     const detalles = Object.entries(gruposDestino).map(([dest, info]) => ({
       destino: dest,

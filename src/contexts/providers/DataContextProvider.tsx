@@ -15,6 +15,8 @@ import { fetchConducesOptimized } from '@/services/conduces/optimizedFetchConduc
 import { fetchClientesOptimized } from '@/services/optimizedDataService';
 import { useAuth } from '../AuthContext';
 import { getTrucksByRegion, getRegionByTruck } from '@/utils/trucksByRegion';
+import { mapDbClienteToCliente } from '@/utils/mappers/clienteMappers';
+import { clearControlBultosCache } from '@/services/controlBultos/fastControlBultosService';
 
 const CONDUCES_CACHE_KEY = 'royal_conduces_optimized_cache';
 const CONDUCES_CACHE_TIME_KEY = 'royal_conduces_optimized_cache_time';
@@ -50,6 +52,33 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     clientesRef.current = clientes;
   }, [clientes]);
+
+  // Evita que un fetchClientes en curso sobrescriba cambios recientes de encomendado predeterminado
+  const recentEncomendadoOverridesRef = useRef<Map<string, { value: string | null; ts: number }>>(new Map());
+
+  const applyRecentEncomendadoOverrides = useCallback((list: Cliente[]): Cliente[] => {
+    const now = Date.now();
+    const overrides = recentEncomendadoOverridesRef.current;
+    if (overrides.size === 0) return list;
+
+    // Limpiar entradas vencidas (> 30s)
+    for (const [key, entry] of overrides.entries()) {
+      if (now - entry.ts > 30_000) {
+        overrides.delete(key);
+      }
+    }
+    if (overrides.size === 0) return list;
+
+    return list.map((c) => {
+      const numKey = String(c.numeroCliente || '').trim();
+      const idKey = `id:${c.id}`;
+      const hit = overrides.get(numKey) || overrides.get(idKey);
+      if (hit) {
+        return { ...c, encomendado: hit.value || undefined };
+      }
+      return c;
+    });
+  }, []);
   
   // Determinar región inicial basada en el camión del usuario
   const getInitialRegion = (): Region => {
@@ -209,7 +238,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
           console.warn('Could not cache conduces to localStorage:', innerErr);
         }
       }
-      setClientes(clientesData);
+      const mergedClientes = applyRecentEncomendadoOverrides(clientesData);
+      setClientes(mergedClientes);
+      clienteService.saveClientesToCache(mergedClientes);
       
       // Obtener conteo optimizado de clientes
       try {
@@ -287,18 +318,9 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       }
       
       if (data && data.length > 0) {
-        const mapped = data.map(item => ({
-          id: item.id,
-          numeroCliente: item.numero_cliente,
-          razonSocial: item.razon_social,
-          ciudad: item.ciudad,
-          zona: item.zona as 'Norte' | 'Sur',
-          encomendado: item.encomendado || undefined,
-          ruta: item.ruta || undefined,
-          contacto: item.contacto || undefined,
-          ubicacion: item.ubicacion || undefined,
-          grupo_cliente: item.grupo_cliente || undefined
-        }));
+        const mapped = applyRecentEncomendadoOverrides(
+          data.map(item => mapDbClienteToCliente(item))
+        );
         
         setClientes(prev => {
           const map = new Map(prev.map(c => [String(c.numeroCliente).trim(), c]));
@@ -313,23 +335,39 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       console.error('Exception in loadClientesByNumeros:', err);
     }
-  }, []);
+  }, [applyRecentEncomendadoOverrides]);
 
-  const updateClienteEncomendado = useCallback(async (numeroClientes: string[], encomendado: string | null) => {
-    if (!numeroClientes || numeroClientes.length === 0) return;
-    const validNumbers = numeroClientes.filter(n => n && !n.startsWith('__sin_asignar__'));
-    if (validNumbers.length === 0) return;
+  const updateClienteEncomendado = useCallback(async (
+    numeroClientes: string[],
+    encomendado: string | null,
+    clienteNombre?: string
+  ) => {
+    const rawValid = (numeroClientes || []).filter(n => n && !String(n).startsWith('__sin_asignar__'));
+    const trimmedValid = Array.from(new Set(rawValid.map(n => String(n).trim()).filter(Boolean)));
+    const searchVariants = Array.from(new Set([...rawValid.map(String), ...trimmedValid]));
+    const cleanName = (clienteNombre || '').trim();
+
+    if (trimmedValid.length === 0 && !cleanName) {
+      throw new Error('No se encontró un número o nombre de cliente válido.');
+    }
 
     const cleanEnc = (encomendado || '').trim() || null;
-    const numSet = new Set(validNumbers.map(n => String(n).trim()));
+    const numSet = new Set(trimmedValid);
+    const now = Date.now();
 
-    console.log(`🚚 [DataProvider] Asignando predeterminado "${cleanEnc}" a ${validNumbers.length} clientes`);
+    console.log(`🚚 [DataProvider] Asignando predeterminado "${cleanEnc}" a clientes:`, trimmedValid, cleanName);
 
-    // 1. Inmediatamente actualizar estado React en memoria
+    // Registrar override temporal para que un fetchClientes() paralelo no revierta el cambio
+    trimmedValid.forEach((n) => {
+      recentEncomendadoOverridesRef.current.set(n, { value: cleanEnc, ts: now });
+    });
+
+    // 1. Actualización optimista inmediata en React state
+    const previousClientes = clientesRef.current;
     setClientes(prev => {
       const updated = prev.map(c => {
-        if (numSet.has(String(c.numeroCliente).trim())) {
-          return { ...c, encomendado: cleanEnc };
+        if (numSet.has(String(c.numeroCliente || '').trim())) {
+          return { ...c, encomendado: cleanEnc || undefined };
         }
         return c;
       });
@@ -337,19 +375,96 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       return updated;
     });
 
-    // 2. Inmediatamente guardar en caché de localStorage
-    clienteService.updateClienteInCache(validNumbers, cleanEnc);
-
-    // 3. Persistir en la base de datos Supabase
-    const { error } = await supabase
-      .from('clientes')
-      .update({ encomendado: cleanEnc })
-      .in('numero_cliente', validNumbers);
-
-    if (error) {
-      console.error('Error actualizando encomendado en Supabase:', error);
-      throw error;
+    // 2. Actualizar caché localStorage
+    if (trimmedValid.length > 0) {
+      clienteService.updateClienteInCache(trimmedValid, cleanEnc);
     }
+
+    // 3. Persistir en Supabase y verificar filas realmente actualizadas
+    let updatedRows: any[] = [];
+
+    if (searchVariants.length > 0) {
+      const { data, error } = await supabase
+        .from('clientes')
+        .update({ encomendado: cleanEnc, updated_at: new Date().toISOString() })
+        .in('numero_cliente', searchVariants)
+        .select('*');
+
+      if (error) {
+        console.error('Error actualizando encomendado en Supabase (numero_cliente):', error);
+        setClientes(previousClientes);
+        clienteService.saveClientesToCache(previousClientes);
+        trimmedValid.forEach(n => recentEncomendadoOverridesRef.current.delete(n));
+        throw error;
+      }
+      if (data && data.length > 0) {
+        updatedRows = data;
+      }
+    }
+
+    // Respaldo 1: intentar por RNC si numero_cliente no encontró filas
+    if (updatedRows.length === 0 && searchVariants.length > 0) {
+      const { data, error } = await supabase
+        .from('clientes')
+        .update({ encomendado: cleanEnc, updated_at: new Date().toISOString() })
+        .in('rnc', searchVariants)
+        .select('*');
+
+      if (error) {
+        console.error('Error actualizando encomendado en Supabase (rnc):', error);
+      } else if (data && data.length > 0) {
+        updatedRows = data;
+      }
+    }
+
+    // Respaldo 2: intentar por razón social exacta si todavía no encontró filas
+    if (updatedRows.length === 0 && cleanName) {
+      const { data, error } = await supabase
+        .from('clientes')
+        .update({ encomendado: cleanEnc, updated_at: new Date().toISOString() })
+        .ilike('razon_social', cleanName)
+        .select('*');
+
+      if (error) {
+        console.error('Error actualizando encomendado en Supabase (razon_social):', error);
+      } else if (data && data.length > 0) {
+        updatedRows = data;
+      }
+    }
+
+    if (updatedRows.length === 0) {
+      // Revertir estado optimista si el cliente no existe en la tabla clientes
+      setClientes(previousClientes);
+      clienteService.saveClientesToCache(previousClientes);
+      trimmedValid.forEach(n => recentEncomendadoOverridesRef.current.delete(n));
+      throw new Error('No se encontró el cliente en la tabla clientes para guardar el encomendado predeterminado.');
+    }
+
+    // 4. Sincronizar las filas reales devueltas por Supabase (incluyendo si el cliente no estaba cargado en memoria aún)
+    const mappedUpdated = updatedRows.map(item => mapDbClienteToCliente(item));
+    mappedUpdated.forEach((c) => {
+      const nKey = String(c.numeroCliente || '').trim();
+      if (nKey) recentEncomendadoOverridesRef.current.set(nKey, { value: cleanEnc, ts: Date.now() });
+      if (c.id) recentEncomendadoOverridesRef.current.set(`id:${c.id}`, { value: cleanEnc, ts: Date.now() });
+    });
+
+    setClientes(prev => {
+      const byId = new Map(prev.map(c => [c.id, c]));
+      mappedUpdated.forEach((c) => {
+        byId.set(c.id, { ...c, encomendado: cleanEnc || undefined });
+      });
+      // También asegurar que cualquier registro en memoria con el mismo numeroCliente quede sincronizado
+      const finalList = Array.from(byId.values()).map((c) => {
+        if (numSet.has(String(c.numeroCliente || '').trim())) {
+          return { ...c, encomendado: cleanEnc || undefined };
+        }
+        return c;
+      });
+      clienteService.saveClientesToCache(finalList);
+      return finalList;
+    });
+
+    clearControlBultosCache();
   }, []);
 
   const contextValue = useMemo(() => {
