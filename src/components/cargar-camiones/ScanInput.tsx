@@ -14,45 +14,79 @@ interface ScanInputProps {
   inputRef: React.RefObject<HTMLInputElement>;
   isProcessing: boolean;
   scanResult?: ScanResult | null;
+  disabled?: boolean;
+  disabledMessage?: string;
 }
 
-const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, scanResult }: ScanInputProps) => {
+const ScanInput = ({
+  value,
+  onChange,
+  onScan,
+  scanType,
+  inputRef,
+  isProcessing,
+  scanResult,
+  disabled = false,
+  disabledMessage
+}: ScanInputProps) => {
   const isMobile = useIsMobile();
   const [keyboardEnabled, setKeyboardEnabled] = useState(false);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
 
-  // Helper para mantener el foco de forma segura sin saltos de scroll
-  const focusInput = useCallback(() => {
+  const isInputDisabled = isProcessing || disabled;
+
+  // Close inline camera if scanning becomes disabled
+  useEffect(() => {
+    if (disabled && showCameraScanner) {
+      setShowCameraScanner(false);
+    }
+  }, [disabled, showCameraScanner]);
+
+  // Helper para mantener el foco de forma segura sin saltos de scroll ni robar foco a otros inputs
+  const focusInput = useCallback((force = false) => {
+    if (disabled) return;
+    if (!force) {
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        activeEl !== inputRef.current &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')
+      ) {
+        return;
+      }
+    }
     if (inputRef.current) {
       inputRef.current.focus({ preventScroll: true });
     }
-  }, [inputRef]);
+  }, [inputRef, disabled]);
 
-  // Mantener foco siempre: al montar, al cambiar scanType y al terminar cada escaneo
+  // Mantener foco siempre: al cambiar scanType y al terminar cada escaneo (si está habilitado)
   useEffect(() => {
-    if (!isProcessing) {
+    if (!isProcessing && !disabled) {
       focusInput();
-      const timer1 = setTimeout(focusInput, 50);
+      const timer1 = setTimeout(() => focusInput(), 50);
       return () => {
         clearTimeout(timer1);
       };
     }
-  }, [isProcessing, scanType, focusInput]);
+  }, [isProcessing, scanType, disabled, focusInput]);
 
-  // Foco inicial garantizado
+  // Foco inicial garantizado solo si no está deshabilitado
   useEffect(() => {
+    if (disabled) return;
     focusInput();
-    const timer = setTimeout(focusInput, 150);
+    const timer = setTimeout(() => focusInput(), 150);
     return () => clearTimeout(timer);
-  }, [focusInput]);
+  }, [focusInput, disabled]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (isInputDisabled) return;
       onScan(value);
       // Mantener el foco tras presionar Enter o pistolear
       setTimeout(() => {
-        if (inputRef.current) {
+        if (inputRef.current && !disabled) {
           inputRef.current.inputMode = keyboardEnabled ? 'text' : 'none';
           inputRef.current.focus({ preventScroll: true });
         }
@@ -61,14 +95,16 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
   };
 
   const handleCameraScan = (scannedValue: string) => {
+    if (isInputDisabled) return;
     onChange(scannedValue);
     onScan(scannedValue);
-    setTimeout(focusInput, 50);
+    setTimeout(() => focusInput(true), 50);
   };
 
   const toggleCameraScanner = () => {
+    if (isInputDisabled) return;
     setShowCameraScanner(!showCameraScanner);
-    setTimeout(focusInput, 50);
+    setTimeout(() => focusInput(true), 50);
   };
 
   const toggleKeyboard = (e?: React.MouseEvent) => {
@@ -122,10 +158,11 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
 
   const handleProcessScanClick = (e: React.MouseEvent) => {
     e.preventDefault();
+    if (isInputDisabled) return;
     onScan(value);
-    focusInput();
-    setTimeout(focusInput, 50);
-    setTimeout(focusInput, 150);
+    focusInput(true);
+    setTimeout(() => focusInput(true), 50);
+    setTimeout(() => focusInput(true), 150);
   };
 
   return (
@@ -136,8 +173,14 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
             ref={inputRef}
             type="text"
             inputMode={keyboardEnabled ? 'text' : 'none'}
-            placeholder={`Escanear ${scanType === 'conduce' ? 'número de conduce' : 'número de bulto'}...`}
-            className="pr-10 h-11 text-sm bg-muted/20 border-border/70 rounded-xl focus-visible:ring-royal-blue/30 focus:border-royal-blue"
+            placeholder={
+              disabled && disabledMessage
+                ? disabledMessage
+                : `Escanear ${scanType === 'conduce' ? 'número de conduce' : 'número de bulto'}...`
+            }
+            className={`pr-10 h-11 text-sm bg-muted/20 border-border/70 rounded-xl focus-visible:ring-royal-blue/30 focus:border-royal-blue ${
+              disabled ? 'opacity-60 cursor-not-allowed' : ''
+            }`}
             value={value}
             onChange={e => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -145,8 +188,9 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck="false"
-            autoFocus
+            autoFocus={!disabled}
             readOnly={isProcessing}
+            disabled={disabled}
           />
           <Button
             type="button"
@@ -158,7 +202,7 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
             }`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={toggleKeyboard}
-            disabled={isProcessing}
+            disabled={isInputDisabled}
             title={keyboardEnabled ? "Ocultar teclado en pantalla" : "Mostrar teclado en pantalla"}
           >
             {keyboardEnabled ? <KeyboardOff className="h-4 w-4" /> : <Keyboard className="h-4 w-4" />}
@@ -175,7 +219,7 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
               : 'border-border/80 text-foreground hover:bg-muted/50 hover:text-royal-blue'
           }`}
           onClick={toggleCameraScanner}
-          disabled={isProcessing}
+          disabled={isInputDisabled}
           title={showCameraScanner ? "Cerrar cámara" : "Abrir cámara para escanear"}
         >
           {showCameraScanner ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
@@ -183,7 +227,7 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
       </div>
 
       {/* Embedded Inline Camera Scanner View */}
-      {showCameraScanner && (
+      {showCameraScanner && !disabled && (
         <InlineCameraScanner
           scanType={scanType}
           onScan={handleCameraScan}
@@ -193,18 +237,20 @@ const ScanInput = ({ value, onChange, onScan, scanType, inputRef, isProcessing, 
       
       <Button 
         className={`w-full py-5 rounded-xl font-semibold text-sm transition-all shadow-sm ${
-          isProcessing 
+          isInputDisabled 
             ? 'bg-muted text-muted-foreground cursor-not-allowed' 
             : 'bg-royal-blue hover:bg-royal-blue/90 text-white active:scale-[0.99]'
         }`}
         onClick={handleProcessScanClick}
-        disabled={isProcessing}
+        disabled={isInputDisabled}
       >
         {isProcessing ? (
           <div className="flex items-center justify-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>Procesando escaneo...</span>
           </div>
+        ) : disabled && disabledMessage ? (
+          disabledMessage
         ) : (
           'Procesar Escaneo'
         )}

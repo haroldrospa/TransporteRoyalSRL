@@ -6,6 +6,7 @@ import {
   buildClearMonitoreoCookie,
   isSecureRequest,
   verifyRequestAuth,
+  applyApiCors,
 } from '../_session.js';
 
 function parseBody(req) {
@@ -21,6 +22,7 @@ function parseBody(req) {
 }
 
 export default async function handler(req, res) {
+  applyApiCors(req, res);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -97,7 +99,7 @@ export default async function handler(req, res) {
 
     const token = signSessionToken(data);
     res.setHeader('Set-Cookie', buildSessionCookie(token, secure));
-    return res.status(200).json({ user: data });
+    return res.status(200).json({ user: data, sessionToken: token });
   } catch (err) {
     console.error('[api/auth/session] Error inesperado:', err?.message || 'Error desconocido');
     return res.status(500).json({ error: 'Error interno al iniciar sesión' });

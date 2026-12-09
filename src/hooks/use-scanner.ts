@@ -30,6 +30,8 @@ interface UseScannerProps {
   onUpdateScanValue: (value: string, type: 'conduce' | 'bulto') => void;
   isProcessing: boolean;
   selectedRelacion?: string;
+  relacionCantidad?: number;
+  scannedCountForRelacion?: number;
 }
 
 export const useScanner = ({
@@ -42,7 +44,9 @@ export const useScanner = ({
   onNotFound,
   onUpdateScanValue,
   isProcessing,
-  selectedRelacion
+  selectedRelacion,
+  relacionCantidad = 0,
+  scannedCountForRelacion = 0
 }: UseScannerProps) => {
   const { user } = useAuth();
   const isEscaneadorConduces = user?.puesto === 'Escaneador de conduces' || user?.puesto === 'Despachador' || user?.nivel === 3;
@@ -63,16 +67,32 @@ export const useScanner = ({
     }
   }, [isEscaneadorBultos, isEscaneadorConduces]);
 
-  // Focus input after scan completion always
+  const isConduceScanLocked =
+    scanType === 'conduce' &&
+    (!selectedRelacion?.trim() ||
+      !relacionCantidad ||
+      relacionCantidad <= 0 ||
+      scannedCountForRelacion >= relacionCantidad);
+
+  // Focus input after scan completion (only if enabled and not typing in another input)
   useEffect(() => {
-    if (!isProcessing && inputRef.current) {
-      inputRef.current.focus({ preventScroll: true });
-      const timer = setTimeout(() => {
+    if (!isProcessing && !isConduceScanLocked && inputRef.current) {
+      const tryFocus = () => {
+        const activeEl = document.activeElement;
+        if (
+          activeEl &&
+          activeEl !== inputRef.current &&
+          (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')
+        ) {
+          return;
+        }
         inputRef.current?.focus({ preventScroll: true });
-      }, 50);
+      };
+      tryFocus();
+      const timer = setTimeout(tryFocus, 50);
       return () => clearTimeout(timer);
     }
-  }, [isProcessing]);
+  }, [isProcessing, isConduceScanLocked]);
 
   // Update the parent component with current scan value and type
   const handleScanValueChange = (value: string) => {
@@ -116,10 +136,23 @@ export const useScanner = ({
       return;
     }
 
-    // Validate that a relation is selected when scanning conduces
-    if (scanType === 'conduce' && !selectedRelacion) {
-      emitStatusMessage('Debe seleccionar una relación antes de escanear conduces', 'error');
-      return;
+    // Validate that relation number and quantity are set and not completed when scanning conduces
+    if (scanType === 'conduce') {
+      if (!selectedRelacion?.trim()) {
+        emitStatusMessage('Debe ingresar el número de relación antes de escanear conduces', 'error');
+        return;
+      }
+      if (!relacionCantidad || relacionCantidad <= 0) {
+        emitStatusMessage('Debe ingresar la cantidad de conduces de la relación antes de escanear', 'error');
+        return;
+      }
+      if (scannedCountForRelacion >= relacionCantidad) {
+        emitStatusMessage(
+          `La relación ${selectedRelacion.trim()} ya alcanzó los ${relacionCantidad} conduces. Inicie una nueva relación o ajuste la cantidad.`,
+          'warning'
+        );
+        return;
+      }
     }
 
     onUpdateScanValue(normalizedValue, scanType);

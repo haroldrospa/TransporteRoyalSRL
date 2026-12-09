@@ -7,6 +7,8 @@
  * - Consulta de estado activo (/api/estado_arduino)
  */
 
+import { apiFetch } from '@/lib/apiClient';
+
 export interface ComandoArduinoResponse {
   status: 'ok' | 'error';
   comando: string;
@@ -38,7 +40,7 @@ export async function enviarComandoArduino(comando: string): Promise<boolean> {
   try {
     console.log(`📡 [Arduino Service] POST /api/comando_arduino -> "${comandoLimpio}"`);
 
-    const response = await fetch('/api/comando_arduino', {
+    const response = await apiFetch('/api/comando_arduino', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -87,7 +89,7 @@ export async function enviarComandoArduino(comando: string): Promise<boolean> {
  */
 export async function obtenerEstadoArduino(): Promise<string> {
   try {
-    const response = await fetch('/api/estado_arduino', {
+    const response = await apiFetch('/api/estado_arduino', {
       method: 'GET',
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -124,7 +126,7 @@ export async function obtenerEstadoArduino(): Promise<string> {
  */
 export async function obtenerArduinoDebug(): Promise<ArduinoDebugInfo | null> {
   try {
-    const response = await fetch('/api/arduino_debug', {
+    const response = await apiFetch('/api/arduino_debug', {
       method: 'GET',
       headers: {
         'Cache-Control': 'no-cache, no-store',

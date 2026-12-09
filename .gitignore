@@ -22,3 +22,14 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Android signing secrets & compiled release binaries
+*.jks
+*.keystore
+android/keystore/
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+releases/

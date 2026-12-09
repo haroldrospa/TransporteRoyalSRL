@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiFetch } from '@/lib/apiClient';
 import { supabase } from '@/integrations/supabase/client';
 import { normalizeTruckCode, isTruckWarehouse } from '@/utils/trucksByRegion';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -207,7 +208,7 @@ export const GpsRecorridoView: React.FC<GpsRecorridoViewProps> = ({
   const loadDevices = useCallback(async () => {
     setLoadingDevices(true);
     try {
-      const res = await fetch('/api/flota', {
+      const res = await apiFetch('/api/flota', {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
@@ -278,7 +279,7 @@ export const GpsRecorridoView: React.FC<GpsRecorridoViewProps> = ({
         device_id: selectedDeviceId,
         date: selectedDate,
       });
-      const res = await fetch(`/api/flota-recorrido?${params.toString()}`, {
+      const res = await apiFetch(`/api/flota-recorrido?${params.toString()}`, {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',

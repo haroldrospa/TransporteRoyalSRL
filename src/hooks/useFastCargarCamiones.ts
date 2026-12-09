@@ -381,12 +381,14 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
   const handleScanConduce = useCallback(async (
     encomendado: string, 
     conduceNumber: string,
-    selectedRelacion?: string
-  ) => {
-    if (isProcessing) return;
+    selectedRelacion?: string,
+    relacionCantidad?: number
+  ): Promise<boolean> => {
+    if (isProcessing) return false;
     
+    const normalizedRelacion = selectedRelacion?.trim() || '';
     setIsProcessing(true);
-    console.log('🔄 handleScanConduce called:', { encomendado, conduceNumber, isOnline });
+    console.log('🔄 handleScanConduce called:', { encomendado, conduceNumber, normalizedRelacion, relacionCantidad, isOnline });
     
     try {
       const conduce = conduces.find(c => c.numeroConduce === conduceNumber);
@@ -445,14 +447,14 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
             timestamp: Date.now(),
           });
           setIsProcessing(false);
-          return;
+          return false;
         }
 
         console.log('❌ Conduce not found in local list. Checking conduces table...');
 
         const { data: conduceAny } = await supabase
           .from('conduces')
-          .select('numero_conduce, encomendado, cantidad_bultos, fecha_carga')
+          .select('id, numero_conduce, encomendado, cantidad_bultos, fecha_carga, relacion')
           .eq('numero_conduce', conduceNumber)
           .order('fecha_carga', { ascending: false })
           .limit(1)
@@ -481,16 +483,37 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
             encomendadoKey: actualEncomendado || undefined,
           });
 
+          const isDuplicateAny = conduceAlreadyScanned && complete;
+          const shouldAssignRelacionAny =
+            Boolean(normalizedRelacion) &&
+            !isDuplicateAny &&
+            conduceAny.relacion !== normalizedRelacion;
+
+          if (shouldAssignRelacionAny) {
+            const { user_id } = getUserInfo(currentUser);
+            updateConduceRelation(conduceNumber, normalizedRelacion)
+              .then(() =>
+                saveConduceRelation(conduceNumber, normalizedRelacion, user_id, {
+                  fechaCarga: conduceAny.fecha_carga,
+                  expectedTotal: relacionCantidad,
+                })
+              )
+              .catch(err => console.warn('Error assigning relation (conduceAny):', err));
+          }
+
           setLastScannedInfo({
             conduceNumber,
             scanType: 'conduce',
             encomendado: (existingConduceScanAny?.encomendado || actualEncomendado) as string,
-            duplicate: conduceAlreadyScanned && complete,
+            duplicate: isDuplicateAny,
             notFound: false,
             delivered: false,
             unassigned: false,
             timestamp: Date.now(),
           });
+
+          setIsProcessing(false);
+          return shouldAssignRelacionAny;
         } else {
           console.log('❌ Conduce not found anywhere');
           setLastScannedInfo({
@@ -504,7 +527,7 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
         }
         
         setIsProcessing(false);
-        return;
+        return false;
       }
       
       // If conduce is found but has no encomendado locally, check DB for updated value
@@ -559,7 +582,7 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
         });
         
         setIsProcessing(false);
-        return;
+        return false;
       }
       
       const alreadyScannedLocally = Object.values(scannedConducesRef.current).some(conducesList => 
@@ -592,11 +615,33 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
           timestamp: Date.now(),
         });
         setIsProcessing(false);
-        return;
+        return false;
       }
 
       if (conduceAlreadyScanned) {
         const encomendadoToShow = existingConduceScan?.encomendado || actualEncomendado;
+        const shouldAssignRelacion =
+          Boolean(normalizedRelacion) && conduce.relacion !== normalizedRelacion;
+
+        if (shouldAssignRelacion) {
+          setConduces(prev =>
+            prev.map(c =>
+              c.numeroConduce === conduceNumber ? { ...c, relacion: normalizedRelacion } : c
+            )
+          );
+          if (isOnline) {
+            const { user_id } = getUserInfo(currentUser);
+            updateConduceRelation(conduceNumber, normalizedRelacion)
+              .then(() =>
+                saveConduceRelation(conduceNumber, normalizedRelacion, user_id, {
+                  fechaCarga: conduce.fechaCarga,
+                  expectedTotal: relacionCantidad,
+                })
+              )
+              .catch(err => console.warn('Error assigning relation on existing scan:', err));
+          }
+        }
+
         setLastScannedInfo({
           conduceNumber,
           scanType: 'conduce',
@@ -606,7 +651,7 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
           timestamp: Date.now(),
         });
         setIsProcessing(false);
-        return;
+        return shouldAssignRelacion;
       }
       
       console.log('✅ New scan - showing green display');
@@ -635,6 +680,14 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
         scannedConducesRef.current = updated;
         return updated;
       });
+
+      if (normalizedRelacion) {
+        setConduces(prev =>
+          prev.map(c =>
+            c.numeroConduce === conduceNumber ? { ...c, relacion: normalizedRelacion } : c
+          )
+        );
+      }
       
       if (isOnline) {
         // Online: save directly
@@ -647,13 +700,15 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
           user_name
         });
         
-        if (selectedRelacion && !conduce.relacion) {
-          updateConduceRelation(conduceNumber, selectedRelacion).catch(err => 
-            console.warn('Error updating relation:', err)
-          );
-          saveConduceRelation(conduceNumber, selectedRelacion, user_id).catch(err =>
-            console.warn('Error saving relation:', err)
-          );
+        if (normalizedRelacion) {
+          updateConduceRelation(conduceNumber, normalizedRelacion)
+            .then(() =>
+              saveConduceRelation(conduceNumber, normalizedRelacion, user_id, {
+                fechaCarga: conduce.fechaCarga,
+                expectedTotal: relacionCantidad,
+              })
+            )
+            .catch(err => console.warn('Error assigning relation:', err));
         }
       } else {
         // Offline: save to pending queue
@@ -674,8 +729,10 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
         });
       }
       
+      return true;
     } catch (error) {
       console.error('❌ Error scanning conduce:', error);
+      return false;
     } finally {
       setIsProcessing(false);
     }

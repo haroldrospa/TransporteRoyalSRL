@@ -208,10 +208,49 @@ export function verifyMonitoreoToken(token, expectedUid) {
   }
 }
 
+export function isAllowedOrigin(origin) {
+  if (!origin || typeof origin !== 'string') return false;
+  const normalized = origin.trim().toLowerCase();
+  if (
+    normalized === 'https://transporteroyal.com' ||
+    normalized === 'https://www.transporteroyal.com' ||
+    normalized === 'https://transporteroyalsrl.vercel.app' ||
+    normalized === 'https://localhost' ||
+    normalized === 'http://localhost' ||
+    normalized === 'capacitor://localhost'
+  ) {
+    return true;
+  }
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized);
+}
+
+export function applyApiCors(req, res) {
+  const origin = req.headers?.origin;
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Accept, Authorization, X-Monitoreo-Token, X-Requested-With, Cache-Control'
+    );
+  }
+}
+
 export function verifyMonitoreoAccess(req, expectedUid) {
   const cookies = parseCookies(req.headers?.cookie || '');
-  const token = cookies[MONITOREO_COOKIE_NAME];
-  return verifyMonitoreoToken(token, expectedUid);
+  const cookieToken = cookies[MONITOREO_COOKIE_NAME];
+  if (cookieToken && verifyMonitoreoToken(cookieToken, expectedUid)) {
+    return true;
+  }
+
+  const headerToken = req.headers?.['x-monitoreo-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return verifyMonitoreoToken(headerToken.trim(), expectedUid);
+  }
+
+  return false;
 }
 
 export function buildMonitoreoCookie(token, secure) {
@@ -253,11 +292,16 @@ export async function verifyRequestAuth(req) {
     }
   }
 
-  // 2. Fallback: soportar Bearer JWT de Supabase Auth si se enviara
+  // 2. Fallback: soportar Bearer token (sesión HMAC para app móvil nativa o JWT de Supabase Auth)
   const authHeader = req.headers?.authorization || '';
   if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     if (token) {
+      const hmacPayload = verifySessionToken(token);
+      if (hmacPayload) {
+        return { authenticated: true, user: hmacPayload };
+      }
+
       try {
         const { data, error } = await supabase.auth.getUser(token);
         if (!error && data?.user) {

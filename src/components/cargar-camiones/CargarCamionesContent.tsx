@@ -15,6 +15,7 @@ import PriorityConducesDisplay from './PriorityConducesDisplay';
 import ArduinoControlPanel from './ArduinoControlPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { isAdministrator } from '@/utils/userPermissions';
+import type { LastRelacionNotice } from './RelacionSelector';
 
 interface CargarCamionesContentProps {
   conduces: Conduce[];
@@ -47,6 +48,12 @@ interface CargarCamionesContentProps {
   isProcessing: boolean;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
+  relacionCantidad: string;
+  onRelacionCantidadChange: (cantidad: string) => void;
+  scannedCountForRelacion: number;
+  onResetRelacion: () => void;
+  onOpenMarkIncomplete: () => void;
+  lastRelacionNotice?: LastRelacionNotice | null;
   loading?: boolean;
 }
 
@@ -81,7 +88,13 @@ const CargarCamionesContent = ({
   loadVerifiedShipments,
   isProcessing,
   selectedRelacion,
-  onRelacionChange
+  onRelacionChange,
+  relacionCantidad,
+  onRelacionCantidadChange,
+  scannedCountForRelacion,
+  onResetRelacion,
+  onOpenMarkIncomplete,
+  lastRelacionNotice
 }: CargarCamionesContentProps) => {
   const { user } = useAuth();
   const isAdmin = isAdministrator(user);
@@ -165,6 +178,12 @@ const CargarCamionesContent = ({
                 isProcessing={isProcessing}
                 selectedRelacion={selectedRelacion}
                 onRelacionChange={onRelacionChange}
+                relacionCantidad={relacionCantidad}
+                onRelacionCantidadChange={onRelacionCantidadChange}
+                scannedCountForRelacion={scannedCountForRelacion}
+                onResetRelacion={onResetRelacion}
+                onOpenMarkIncomplete={onOpenMarkIncomplete}
+                lastRelacionNotice={lastRelacionNotice}
               />
             </CardContent>
           </Card>

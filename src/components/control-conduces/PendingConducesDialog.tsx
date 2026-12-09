@@ -2,10 +2,29 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { AlertCircle, Plus, Clock, Package, CheckCircle2, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Plus, Clock, Package, CheckCircle2, Trash2, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { resolveMissingConduceInRelacion } from '@/services/conduces/relationOperations';
+
+function getCandidateFechaFormats(fechaYMD: string): string[] {
+  const clean = fechaYMD.split('T')[0];
+  const parts = clean.split('-');
+  if (parts.length !== 3) return [fechaYMD];
+  const [year, monthPadded, dayPadded] = parts;
+  const dayNum = String(Number(dayPadded));
+  const monthNum = String(Number(monthPadded));
+  return Array.from(
+    new Set([
+      clean,
+      `${dayPadded}/${monthPadded}/${year}`,
+      `${dayNum}/${monthNum}/${year}`,
+      `${dayNum}/${monthPadded}/${year}`,
+      `${dayPadded}/${monthNum}/${year}`,
+    ])
+  );
+}
 
 interface PendingConducesDialogProps {
   open: boolean;
@@ -16,10 +35,15 @@ interface PendingConducesDialogProps {
     descripcion?: string;
   };
   fecha: string;
+  region?: string;
   conducesPendientes: string[];
   conducesNoRecibidos: string[];
-  conducesSinRelacion: string[];
+  conducesSinRelacion?: string[];
   conducesRecibidos?: string[];
+  esIncompleta?: boolean;
+  conducesFaltantesCarga?: string[];
+  cantidadEsperada?: number;
+  notaIncompleta?: string;
   onUpdate: () => void;
 }
 
@@ -28,17 +52,85 @@ const PendingConducesDialog = ({
   onOpenChange,
   relacion,
   fecha,
+  region = 'Norte',
   conducesPendientes,
   conducesNoRecibidos,
-  conducesSinRelacion,
+  conducesSinRelacion = [],
   conducesRecibidos = [],
+  esIncompleta = false,
+  conducesFaltantesCarga = [],
+  cantidadEsperada,
+  notaIncompleta,
   onUpdate
 }: PendingConducesDialogProps) => {
   const [marking, setMarking] = useState<string | null>(null);
+  const [resolvingMissing, setResolvingMissing] = useState<string | null>(null);
   const [conduceInput, setConduceInput] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [isDeletingAll, setIsDeletingAll] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [lazySinRelacion, setLazySinRelacion] = useState<string[]>(conducesSinRelacion);
+  const [loadingSinRelacion, setLoadingSinRelacion] = useState(false);
+
+  const handleResolveFaltanteCarga = async (conduceNumber: string) => {
+    setResolvingMissing(conduceNumber);
+    try {
+      await resolveMissingConduceInRelacion(conduceNumber, relacion.id);
+      toast({
+        title: 'Conduce resuelto',
+        description: `Se quitó la marca de faltante del conduce ${conduceNumber}`,
+      });
+      onUpdate();
+    } catch (error) {
+      console.error('Error resolviendo conduce faltante:', error);
+      toast({
+        title: 'Error',
+        description: 'No se pudo actualizar el estado del conduce faltante',
+        variant: 'destructive',
+      });
+    } finally {
+      setResolvingMissing(null);
+    }
+  };
+
+  // Cargar conduces sin relación bajo demanda solo para la fecha y región seleccionadas
+  useEffect(() => {
+    if (!open || !fecha) return;
+    if (conducesSinRelacion.length > 0) {
+      setLazySinRelacion(conducesSinRelacion);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingSinRelacion(true);
+
+    (async () => {
+      try {
+        const candidateDates = getCandidateFechaFormats(fecha);
+        const { data, error } = await supabase
+          .from('conduces')
+          .select('numero_conduce, region')
+          .or('relacion.is.null,relacion.eq.')
+          .in('fecha_carga', candidateDates);
+
+        if (error) throw error;
+        if (!cancelled) {
+          const matching = (data || [])
+            .filter((c: any) => (c.region || 'Norte') === region)
+            .map((c: any) => c.numero_conduce);
+          setLazySinRelacion(matching);
+        }
+      } catch (err) {
+        console.error('Error cargando conduces sin relación:', err);
+      } finally {
+        if (!cancelled) setLoadingSinRelacion(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, fecha, region, conducesSinRelacion]);
 
   const handleAddNoRecibido = async () => {
     if (!conduceInput.trim()) {
@@ -201,6 +293,60 @@ const PendingConducesDialog = ({
         </DialogHeader>
 
         <div className="space-y-6">
+          {/* Relación marcada como incompleta al cargar */}
+          {(esIncompleta || conducesFaltantesCarga.length > 0) && (
+            <div className="rounded-xl border border-amber-400/80 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold text-base flex items-center gap-2 text-amber-800 dark:text-amber-200">
+                  <AlertTriangle className="h-5 w-5 text-amber-600" />
+                  Relación Incompleta — Conduce(s) Faltante(s)
+                </h3>
+                {cantidadEsperada && (
+                  <Badge variant="outline" className="border-amber-500 text-amber-800 dark:text-amber-200">
+                    Esperados: {cantidadEsperada}
+                  </Badge>
+                )}
+              </div>
+
+              {conducesFaltantesCarga.length > 0 ? (
+                <div className="grid gap-2">
+                  {conducesFaltantesCarga.map((conduce) => (
+                    <div
+                      key={conduce}
+                      className="flex items-center justify-between p-3 border border-destructive/40 bg-background rounded-lg"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Badge variant="destructive" className="text-[11px]">
+                          Faltó
+                        </Badge>
+                        <span className="font-mono font-semibold text-destructive">{conduce}</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleResolveFaltanteCarga(conduce)}
+                        disabled={resolvingMissing === conduce}
+                        className="text-xs"
+                      >
+                        {resolvingMissing === conduce ? 'Actualizando...' : 'Marcar resuelto'}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-amber-800/90 dark:text-amber-300">
+                  Esta relación fue marcada con conduce incompleto al cargar (sin número de conduce especificado).
+                </p>
+              )}
+
+              {notaIncompleta && (
+                <p className="text-xs text-muted-foreground border-t border-amber-300/60 pt-2">
+                  <strong>Nota:</strong> {notaIncompleta}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Conduces Recibidos (Escaneados) */}
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -277,38 +423,46 @@ const PendingConducesDialog = ({
           </div>
 
           {/* Conduces Sin Relación */}
-          {conducesSinRelacion.length > 0 && (
+          {(loadingSinRelacion || lazySinRelacion.length > 0) && (
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <h3 className="font-semibold text-lg flex items-center gap-2">
                   <Package className="h-5 w-5 text-blue-500" />
                   Conduces Sin Relación Asignada
                 </h3>
-                <Badge variant="secondary">{conducesSinRelacion.length}</Badge>
+                {loadingSinRelacion ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                ) : (
+                  <Badge variant="secondary">{lazySinRelacion.length}</Badge>
+                )}
               </div>
-              <div className="grid gap-2 max-h-60 overflow-y-auto">
-                {conducesSinRelacion.map((conduce) => (
-                  <div
-                    key={conduce}
-                    className="flex items-center justify-between p-3 border border-blue-500/30 bg-blue-50 rounded-lg"
-                  >
-                    <span className="font-mono font-medium text-blue-700">{conduce}</span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setConduceInput(conduce);
-                      }}
-                      className="text-blue-600 border-blue-600 hover:bg-blue-50"
-                    >
-                      Usar
-                    </Button>
+              {!loadingSinRelacion && (
+                <>
+                  <div className="grid gap-2 max-h-60 overflow-y-auto">
+                    {lazySinRelacion.map((conduce) => (
+                      <div
+                        key={conduce}
+                        className="flex items-center justify-between p-3 border border-blue-500/30 bg-blue-50 rounded-lg"
+                      >
+                        <span className="font-mono font-medium text-blue-700">{conduce}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setConduceInput(conduce);
+                          }}
+                          className="text-blue-600 border-blue-600 hover:bg-blue-50"
+                        >
+                          Usar
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Estos conduces de esta fecha no tienen relación asignada
-              </p>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Estos conduces de esta fecha no tienen relación asignada
+                  </p>
+                </>
+              )}
             </div>
           )}
 

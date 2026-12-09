@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Transporte Royal</string>
+    <string name="title_activity_main">Transporte Royal</string>
+    <string name="package_name">com.transporteroyal.app</string>
+    <string name="custom_url_scheme">com.transporteroyal.app</string>
+</resources>

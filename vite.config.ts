@@ -10,6 +10,7 @@ import { flotaApiPlugin } from "./src/server/vite-plugin-flota";
 export default defineConfig(({ mode }) => {
   // Carga variables sin prefijo VITE_ solo en el proceso Node del servidor dev (nunca van al bundle del cliente)
   const serverEnv = loadEnv(mode, process.cwd(), "");
+  const disableSsl = process.env.VITE_NO_SSL === 'true';
 
   return {
     server: {
@@ -18,7 +19,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
-      basicSsl(),
+      !disableSsl && basicSsl(),
       arduinoApiPlugin(),
       flotaApiPlugin(serverEnv),
       mode === 'development' &&

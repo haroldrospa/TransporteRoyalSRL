@@ -1,49 +1,63 @@
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CheckCircle2, Clock, Package, TrendingUp, AlertCircle, Send, Loader2 } from 'lucide-react';
+import { CheckCircle2, Clock, Package, TrendingUp, AlertCircle, AlertTriangle, Send, Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import PendingConducesDialog from './PendingConducesDialog';
+import type { RelacionConducesData } from '@/hooks/useControlConduces';
+import { sortFechasSmart } from '@/utils/controlConducesDateSort';
 
-interface RelacionData {
-  id: string;
-  fecha: string;
-  relacion: {
-    id: string;
-    nombre: string;
-    descripcion?: string;
-  };
-  totalConduces: number;
-  conducesRecibidosNave: number;
-  conducesPendientesNave: number;
-  conducesNoRecibidos: number;
-  listaConduces: string[];
-  conducesRecibidosLista: string[];
-  conducesNoRecibidosLista: string[];
-  conducesSinRelacion: string[];
-  completado: boolean;
-  enviadoLaboratorio?: boolean;
-  fechaEnvioLaboratorio?: string;
-}
+const INITIAL_VISIBLE_DATES = 15;
+const DATES_STEP = 15;
 
 interface ControlConducesRelacionesGridProps {
-  relacionesPorFecha: Record<string, RelacionData[]>;
+  relacionesPorFecha: Record<string, RelacionConducesData[]>;
   loading: boolean;
   onUpdate: () => void;
+  hasDateFilter?: boolean;
+  onClearDateFilter?: () => void;
+  hideDateHeading?: boolean;
 }
 
 const ControlConducesRelacionesGrid = ({
   relacionesPorFecha,
   loading,
-  onUpdate
+  onUpdate,
+  hasDateFilter = false,
+  onClearDateFilter,
+  hideDateHeading = false
 }: ControlConducesRelacionesGridProps) => {
-  const [selectedRelacion, setSelectedRelacion] = useState<RelacionData | null>(null);
+  const [selectedRelacion, setSelectedRelacion] = useState<RelacionConducesData | null>(null);
   const [sendingToLab, setSendingToLab] = useState<string | null>(null);
+  const [visibleDatesCount, setVisibleDatesCount] = useState(INITIAL_VISIBLE_DATES);
 
-  const handleSendToLab = async (e: React.MouseEvent, relacion: RelacionData) => {
+  useEffect(() => {
+    setVisibleDatesCount(INITIAL_VISIBLE_DATES);
+  }, [hasDateFilter]);
+
+  const fechasOrdenadas = useMemo(
+    () => sortFechasSmart(Object.keys(relacionesPorFecha || {})),
+    [relacionesPorFecha]
+  );
+
+  const visibleFechas = useMemo(
+    () => (hasDateFilter ? fechasOrdenadas : fechasOrdenadas.slice(0, visibleDatesCount)),
+    [fechasOrdenadas, hasDateFilter, visibleDatesCount]
+  );
+
+  const selectedPendientes = useMemo(() => {
+    if (!selectedRelacion) return [];
+    const recibidosSet = new Set(selectedRelacion.conducesRecibidosLista || []);
+    const noRecibidosSet = new Set(selectedRelacion.conducesNoRecibidosLista || []);
+    return (selectedRelacion.listaConduces || []).filter(
+      (c) => !recibidosSet.has(c) && !noRecibidosSet.has(c)
+    );
+  }, [selectedRelacion]);
+
+  const handleSendToLab = async (e: React.MouseEvent, relacion: RelacionConducesData) => {
     e.stopPropagation();
     
     if (sendingToLab) return;
@@ -88,60 +102,78 @@ const ControlConducesRelacionesGrid = ({
     );
   }
 
-  const fechasOrdenadas = Object.keys(relacionesPorFecha).sort((a, b) => 
-    new Date(b).getTime() - new Date(a).getTime()
-  );
-
   if (fechasOrdenadas.length === 0) {
     return (
       <div className="px-4">
         <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <Package className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-lg font-medium text-muted-foreground">
-              No hay relaciones registradas
+          <CardContent className="flex flex-col items-center justify-center py-12 gap-3">
+            <Package className="h-12 w-12 text-muted-foreground" />
+            <p className="text-lg font-medium text-muted-foreground text-center">
+              {hasDateFilter
+                ? 'No hay relaciones para las fechas seleccionadas'
+                : 'No hay relaciones registradas'}
             </p>
+            {hasDateFilter && onClearDateFilter && (
+              <Button variant="outline" size="sm" onClick={onClearDateFilter}>
+                Limpiar filtro de fecha
+              </Button>
+            )}
           </CardContent>
         </Card>
       </div>
     );
   }
 
+  const remainingDatesCount = fechasOrdenadas.length - visibleFechas.length;
+
   return (
     <div className="px-4 space-y-8">
-      {fechasOrdenadas.map(fecha => (
-        <div key={fecha} className="space-y-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold text-primary">
-              {new Date(fecha + 'T00:00:00').toLocaleDateString('es-DO', {
+      {visibleFechas.map(fecha => {
+        const parsedHeadingDate = fecha ? new Date(fecha + 'T00:00:00') : null;
+        const formattedFecha =
+          parsedHeadingDate && !isNaN(parsedHeadingDate.getTime())
+            ? parsedHeadingDate.toLocaleDateString('es-DO', {
                 weekday: 'long',
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric'
-              })}
-            </h2>
-            <Badge variant="outline" className="ml-auto">
-              {relacionesPorFecha[fecha].length} relaciones
-            </Badge>
-          </div>
+              })
+            : fecha || 'Sin fecha';
+        const relacionesDelDia = Array.isArray(relacionesPorFecha[fecha])
+          ? relacionesPorFecha[fecha]
+          : [];
+
+        return (
+        <div key={fecha || 'sin-fecha'} className="space-y-4">
+          {!hideDateHeading && (
+            <div className="flex items-center gap-3">
+              <h2 className="text-xl font-bold text-primary capitalize">
+                {formattedFecha}
+              </h2>
+              <Badge variant="outline" className="ml-auto">
+                {relacionesDelDia.length} {relacionesDelDia.length === 1 ? 'relación' : 'relaciones'}
+              </Badge>
+            </div>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {relacionesPorFecha[fecha].map(relacion => {
+            {relacionesDelDia.map(relacion => {
               const totalFaltantes = relacion.conducesPendientesNave + relacion.conducesNoRecibidos;
-              const conducesPendientes = relacion.listaConduces.filter(
-                c => !relacion.conducesRecibidosLista.includes(c) && !relacion.conducesNoRecibidosLista.includes(c)
-              );
               const isSending = sendingToLab === relacion.id;
               
+              const faltantesCarga = relacion.conducesFaltantesCarga || [];
+
               return (
                 <Card
                   key={relacion.id}
                   className={`transition-all hover:shadow-lg cursor-pointer ${
                     relacion.enviadoLaboratorio
                       ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-900/20'
-                      : relacion.completado
-                        ? 'border-green-500 bg-green-50/50 dark:bg-green-900/20'
-                        : 'border-border'
+                      : relacion.esIncompleta
+                        ? 'border-amber-500 bg-amber-50/40 dark:bg-amber-950/20'
+                        : relacion.completado
+                          ? 'border-green-500 bg-green-50/50 dark:bg-green-900/20'
+                          : 'border-border'
                   }`}
                   onClick={() => setSelectedRelacion(relacion)}
                 >
@@ -158,12 +190,18 @@ const ControlConducesRelacionesGrid = ({
                         )}
                       </div>
                       <div className="flex flex-col items-end gap-1">
+                        {relacion.esIncompleta && (
+                          <Badge className="bg-amber-500 hover:bg-amber-600 text-white text-xs gap-1">
+                            <AlertTriangle className="h-3 w-3" />
+                            Incompleta
+                          </Badge>
+                        )}
                         {relacion.enviadoLaboratorio && (
                           <Badge className="bg-blue-600 hover:bg-blue-700 text-xs">
                             Enviado
                           </Badge>
                         )}
-                        {relacion.completado && !relacion.enviadoLaboratorio && (
+                        {relacion.completado && !relacion.enviadoLaboratorio && !relacion.esIncompleta && (
                           <CheckCircle2 className="h-5 w-5 text-green-600 flex-shrink-0" />
                         )}
                         {totalFaltantes > 0 && !relacion.enviadoLaboratorio && (
@@ -175,6 +213,39 @@ const ControlConducesRelacionesGrid = ({
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {relacion.esIncompleta && (
+                      <div className="rounded-lg border border-amber-400/70 bg-amber-100/70 dark:bg-amber-950/40 p-2.5 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {faltantesCarga.length > 0
+                              ? faltantesCarga.length === 1
+                                ? 'Conduce faltante:'
+                                : `Conduces faltantes (${faltantesCarga.length}):`
+                              : 'Relación marcada incompleta'}
+                          </span>
+                        </div>
+                        {faltantesCarga.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {faltantesCarga.map((num) => (
+                              <Badge
+                                key={num}
+                                variant="destructive"
+                                className="font-mono text-[11px] px-1.5 py-0"
+                              >
+                                {num}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : (
+                          relacion.cantidadEsperada && (
+                            <p className="text-[11px] text-amber-800/90 dark:text-amber-300">
+                              Esperados: {relacion.cantidadEsperada} · Cargados: {relacion.totalConduces}
+                            </p>
+                          )
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-muted-foreground flex items-center gap-2">
                         <Package className="h-4 w-4" />
@@ -276,7 +347,25 @@ const ControlConducesRelacionesGrid = ({
             })}
           </div>
         </div>
-      ))}
+        );
+      })}
+
+      {remainingDatesCount > 0 && (
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <Button
+            variant="outline"
+            onClick={() => setVisibleDatesCount((prev) => prev + DATES_STEP)}
+          >
+            Mostrar más fechas ({remainingDatesCount} restantes)
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => setVisibleDatesCount(fechasOrdenadas.length)}
+          >
+            Ver todas
+          </Button>
+        </div>
+      )}
 
       {selectedRelacion && (
         <PendingConducesDialog
@@ -288,12 +377,15 @@ const ControlConducesRelacionesGrid = ({
             descripcion: selectedRelacion.relacion.descripcion
           }}
           fecha={selectedRelacion.fecha}
-          conducesPendientes={selectedRelacion.listaConduces.filter(
-            c => !selectedRelacion.conducesRecibidosLista.includes(c) && !selectedRelacion.conducesNoRecibidosLista.includes(c)
-          )}
+          region={selectedRelacion.region}
+          conducesPendientes={selectedPendientes}
           conducesNoRecibidos={selectedRelacion.conducesNoRecibidosLista}
           conducesSinRelacion={selectedRelacion.conducesSinRelacion || []}
           conducesRecibidos={selectedRelacion.conducesRecibidosLista}
+          esIncompleta={selectedRelacion.esIncompleta}
+          conducesFaltantesCarga={selectedRelacion.conducesFaltantesCarga || []}
+          cantidadEsperada={selectedRelacion.cantidadEsperada}
+          notaIncompleta={selectedRelacion.notaIncompleta}
           onUpdate={() => {
             onUpdate();
             setSelectedRelacion(null);

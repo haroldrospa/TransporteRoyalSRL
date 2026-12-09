@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiFetch, setNativeMonitoreoToken } from '@/lib/apiClient';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +41,7 @@ export const MonitoreoPinGate: React.FC<MonitoreoPinGateProps> = ({
     setError(null);
 
     try {
-      const res = await fetch('/api/monitoreo/unlock', {
+      const res = await apiFetch('/api/monitoreo/unlock', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -62,6 +63,10 @@ export const MonitoreoPinGate: React.FC<MonitoreoPinGateProps> = ({
         setError(data?.error || 'Clave de administrador incorrecta.');
         setPin('');
         return;
+      }
+
+      if (data?.monitoreoToken) {
+        setNativeMonitoreoToken(data.monitoreoToken);
       }
 
       setPin('');

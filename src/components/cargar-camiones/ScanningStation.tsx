@@ -1,10 +1,8 @@
-
-import { useState } from 'react';
 import { Conduce } from '@/types/conduces';
 import { useScanner } from '@/hooks/use-scanner';
 import ScanTypeSelector from './ScanTypeSelector';
 import ScanInput from './ScanInput';
-import RelacionSelector from './RelacionSelector';
+import RelacionSelector, { LastRelacionNotice } from './RelacionSelector';
 
 interface ScanningStationProps {
   conduces: Conduce[];
@@ -18,6 +16,12 @@ interface ScanningStationProps {
   isProcessing: boolean;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
+  relacionCantidad: string;
+  onRelacionCantidadChange: (cantidad: string) => void;
+  scannedCountForRelacion: number;
+  onResetRelacion: () => void;
+  onOpenMarkIncomplete: () => void;
+  lastRelacionNotice?: LastRelacionNotice | null;
 }
 
 const ScanningStation = ({
@@ -31,8 +35,17 @@ const ScanningStation = ({
   onUpdateScanValue,
   isProcessing,
   selectedRelacion,
-  onRelacionChange
+  onRelacionChange,
+  relacionCantidad,
+  onRelacionCantidadChange,
+  scannedCountForRelacion,
+  onResetRelacion,
+  onOpenMarkIncomplete,
+  lastRelacionNotice,
 }: ScanningStationProps) => {
+  const parsedCantidad = parseInt(relacionCantidad, 10);
+  const validCantidad = !isNaN(parsedCantidad) && parsedCantidad > 0 ? parsedCantidad : 0;
+
   const {
     scanValue,
     setScanValue,
@@ -40,7 +53,7 @@ const ScanningStation = ({
     setScanType,
     handleScan,
     inputRef,
-    scanResult
+    scanResult,
   } = useScanner({
     conduces,
     scannedConduces,
@@ -51,34 +64,57 @@ const ScanningStation = ({
     onNotFound,
     onUpdateScanValue,
     isProcessing,
-    selectedRelacion
+    selectedRelacion,
+    relacionCantidad: validCantidad,
+    scannedCountForRelacion,
   });
+
+  const isRelacionConfigured = Boolean(selectedRelacion.trim() && validCantidad > 0);
+  const isRelacionCompleted = isRelacionConfigured && scannedCountForRelacion >= validCantidad;
+  const isScanDisabled = scanType === 'conduce' && (!isRelacionConfigured || isRelacionCompleted);
+
+  const disabledMessage = !isRelacionConfigured
+    ? 'Ingresa número de relación y cantidad para escanear'
+    : `Relación ${selectedRelacion.trim()} completada (${scannedCountForRelacion}/${validCantidad})`;
 
   return (
     <div className="space-y-4 p-4 px-0">
       <h1 className="text-2xl font-bold mb-6 mx-[15px]">Escanear Conduces y Bultos</h1>
-      
+
       <ScanTypeSelector scanType={scanType} onScanTypeChange={setScanType} />
-      
+
       {scanType === 'conduce' && (
         <div className="mx-[15px]">
           <RelacionSelector
             selectedRelacion={selectedRelacion}
             onRelacionChange={onRelacionChange}
+            relacionCantidad={relacionCantidad}
+            onRelacionCantidadChange={onRelacionCantidadChange}
+            scannedCountForRelacion={scannedCountForRelacion}
+            onResetRelacion={onResetRelacion}
+            onOpenMarkIncomplete={onOpenMarkIncomplete}
+            lastNotice={lastRelacionNotice}
+            onReadyToScan={() => {
+              inputRef.current?.focus({ preventScroll: true });
+            }}
             disabled={isProcessing}
           />
         </div>
       )}
-      
-      <ScanInput 
-        value={scanValue} 
-        onChange={setScanValue} 
-        onScan={handleScan} 
-        scanType={scanType} 
-        inputRef={inputRef} 
-        isProcessing={isProcessing}
-        scanResult={scanResult}
-      />
+
+      <div className="mx-[15px]">
+        <ScanInput
+          value={scanValue}
+          onChange={setScanValue}
+          onScan={handleScan}
+          scanType={scanType}
+          inputRef={inputRef}
+          isProcessing={isProcessing}
+          scanResult={scanResult}
+          disabled={isScanDisabled}
+          disabledMessage={disabledMessage}
+        />
+      </div>
     </div>
   );
 };

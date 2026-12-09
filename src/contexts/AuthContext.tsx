@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { PuestoType } from '@/types/usuarios';
+import { apiFetch, setNativeSessionToken, clearNativeSessionToken } from '@/lib/apiClient';
 
 export type User = {
   id: string;
@@ -58,7 +59,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // 1. Autenticar vía backend para emitir la cookie HttpOnly de sesión (protege /api/flota)
       try {
-        const sessionRes = await fetch('/api/auth/session', {
+        const sessionRes = await apiFetch('/api/auth/session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -67,6 +68,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         if (sessionRes.ok) {
           const payload = await sessionRes.json();
+          if (payload?.sessionToken) {
+            setNativeSessionToken(payload.sessionToken);
+          }
           if (payload?.user) {
             userData = payload.user as User;
           }
@@ -134,7 +138,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = () => {
-    fetch('/api/auth/session', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+    apiFetch('/api/auth/session', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+    clearNativeSessionToken();
     setUser(null);
     localStorage.removeItem('royal_user');
     sessionStorage.removeItem('royal_user');

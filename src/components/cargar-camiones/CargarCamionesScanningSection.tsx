@@ -2,6 +2,7 @@
 import ScanningStation from './ScanningStation';
 import ScanResultDisplay from './ScanResultDisplay';
 import { Conduce } from '@/types/conduces';
+import type { LastRelacionNotice } from './RelacionSelector';
 
 interface CargarCamionesScanningSectionProps {
   conduces: Conduce[];
@@ -25,6 +26,12 @@ interface CargarCamionesScanningSectionProps {
   isProcessing: boolean;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
+  relacionCantidad: string;
+  onRelacionCantidadChange: (cantidad: string) => void;
+  scannedCountForRelacion: number;
+  onResetRelacion: () => void;
+  onOpenMarkIncomplete: () => void;
+  lastRelacionNotice?: LastRelacionNotice | null;
 }
 
 const CargarCamionesScanningSection = ({
@@ -48,7 +55,13 @@ const CargarCamionesScanningSection = ({
   setScanType,
   isProcessing,
   selectedRelacion,
-  onRelacionChange
+  onRelacionChange,
+  relacionCantidad,
+  onRelacionCantidadChange,
+  scannedCountForRelacion,
+  onResetRelacion,
+  onOpenMarkIncomplete,
+  lastRelacionNotice
 }: CargarCamionesScanningSectionProps) => {
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -64,6 +77,12 @@ const CargarCamionesScanningSection = ({
         isProcessing={isProcessing}
         selectedRelacion={selectedRelacion}
         onRelacionChange={onRelacionChange}
+        relacionCantidad={relacionCantidad}
+        onRelacionCantidadChange={onRelacionCantidadChange}
+        scannedCountForRelacion={scannedCountForRelacion}
+        onResetRelacion={onResetRelacion}
+        onOpenMarkIncomplete={onOpenMarkIncomplete}
+        lastRelacionNotice={lastRelacionNotice}
       />
       <ScanResultDisplay
         scanValue={scanValue}

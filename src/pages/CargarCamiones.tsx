@@ -6,21 +6,61 @@ import CargarCamionesContent from '@/components/cargar-camiones/CargarCamionesCo
 import OfflineIndicator from '@/components/cargar-camiones/OfflineIndicator';
 import { useFastCargarCamiones } from '@/hooks/useFastCargarCamiones';
 import { useAuth } from '@/contexts/AuthContext';
-import { useRelaciones } from '@/hooks/cargar-camiones/use-relaciones';
 import { waitForPendingSaves } from '@/services/cargarCamiones/fastCargarCamionesService';
 import { Region } from '@/types/conduces';
 import { useBeforeUnload } from '@/hooks/useBeforeUnload';
 import LabBultosStats from '@/components/cargar-camiones/LabBultosStats';
 import CargarCamionesLoadingScreen from '@/components/cargar-camiones/CargarCamionesLoadingScreen';
+import IncompleteRelacionDialog from '@/components/cargar-camiones/IncompleteRelacionDialog';
+import type { LastRelacionNotice } from '@/components/cargar-camiones/RelacionSelector';
+import { markRelacionIncompleta } from '@/services/conduces/relationOperations';
 import { getTrucksByRegion } from '@/utils/trucksByRegion';
+import { toast } from '@/hooks/use-toast';
+
+const RELACION_PROGRESS_KEY = 'cargar_camiones_relacion_progress_v1';
+
+const getTodayKey = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const loadRelacionProgress = (): Record<string, string[]> => {
+  try {
+    const raw = sessionStorage.getItem(RELACION_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed?.date === getTodayKey() && parsed?.map && typeof parsed.map === 'object') {
+      return parsed.map;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+};
 
 const CargarCamiones = () => {
   const { user } = useAuth();
-  const { relaciones } = useRelaciones();
   const [selectedRelacion, setSelectedRelacion] = useState<string>('');
+  const [relacionCantidad, setRelacionCantidad] = useState<string>('');
+  const [relacionScannedConduces, setRelacionScannedConduces] = useState<Record<string, string[]>>(
+    () => loadRelacionProgress()
+  );
+  const [showIncompleteDialog, setShowIncompleteDialog] = useState(false);
+  const [lastRelacionNotice, setLastRelacionNotice] = useState<LastRelacionNotice | null>(null);
   const [currentScanValue, setCurrentScanValue] = useState('');
   const [currentScanType, setCurrentScanType] = useState<'conduce' | 'bulto'>('conduce');
   const [regionActual, setRegionActual] = useState<Region | string>('Norte');
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        RELACION_PROGRESS_KEY,
+        JSON.stringify({ date: getTodayKey(), map: relacionScannedConduces })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [relacionScannedConduces]);
 
   // Pre-warm camera only if the browser already granted permission.
   // (Requesting permission automatically on page load is blocked on some browsers.)
@@ -155,10 +195,122 @@ const CargarCamiones = () => {
   const displayUnassigned = lastScannedInfo?.unassigned || false;
   const duplicateEncomendado = lastScannedInfo?.duplicate ? lastScannedInfo.encomendado : undefined;
   
-  // Scan handlers with selected relation
+  const normalizedRelacion = selectedRelacion.trim();
+  const parsedCantidad = parseInt(relacionCantidad, 10);
+  const validCantidad = !isNaN(parsedCantidad) && parsedCantidad > 0 ? parsedCantidad : 0;
+  const scannedConducesForCurrentRelacion = normalizedRelacion
+    ? (relacionScannedConduces[normalizedRelacion] || [])
+    : [];
+  const scannedCountForRelacion = scannedConducesForCurrentRelacion.length;
+
+  // Scan handlers with selected relation and quantity enforcement
   const handleScanConduce = async (encomendado: string, conduceNumber: string) => {
-    await scanConduce(encomendado, conduceNumber, selectedRelacion);
+    if (!normalizedRelacion || validCantidad <= 0) {
+      toast({
+        title: 'Datos de relación requeridos',
+        description: 'Ingresa el número de relación y la cantidad de conduces antes de escanear.',
+        variant: 'destructive',
+      });
+      setCurrentScanValue('');
+      return;
+    }
+
+    if (scannedCountForRelacion >= validCantidad) {
+      toast({
+        title: `Relación ${normalizedRelacion} completada`,
+        description: `Ya se escanearon ${scannedCountForRelacion} de ${validCantidad} conduces. Ingresa una nueva relación y cantidad.`,
+      });
+      setSelectedRelacion('');
+      setRelacionCantidad('');
+      setCurrentScanValue('');
+      return;
+    }
+
+    const scannedOk = await scanConduce(encomendado, conduceNumber, normalizedRelacion, validCantidad);
+    if (scannedOk) {
+      const currentList = relacionScannedConduces[normalizedRelacion] || [];
+      if (!currentList.includes(conduceNumber)) {
+        const nextList = [...currentList, conduceNumber];
+        setRelacionScannedConduces((prev) => ({
+          ...prev,
+          [normalizedRelacion]: nextList,
+        }));
+
+        // Una vez se alcanza la cantidad esperada, limpiar relación y cantidad para exigir nueva relación
+        if (nextList.length >= validCantidad) {
+          setLastRelacionNotice({
+            tipo: 'completa',
+            relacion: normalizedRelacion,
+            escaneados: nextList.length,
+            cantidad: validCantidad,
+          });
+          setSelectedRelacion('');
+          setRelacionCantidad('');
+          toast({
+            title: `¡Relación ${normalizedRelacion} completada! (${nextList.length}/${validCantidad})`,
+            description: 'Ingresa el nuevo número de relación y la cantidad de conduces para seguir escaneando.',
+          });
+        }
+      }
+    }
     setCurrentScanValue(''); // Clear input after scan
+  };
+
+  const handleConfirmIncompleteRelacion = async (missingConduces: string[], nota: string) => {
+    if (!normalizedRelacion || validCantidad <= 0) return;
+
+    try {
+      // Infer fechaCarga from one of the scanned conduces in this relation (if available)
+      const firstScanned = scannedConducesForCurrentRelacion[0];
+      const matchedConduce = firstScanned
+        ? conduces.find((c) => c.numeroConduce === firstScanned)
+        : undefined;
+
+      await markRelacionIncompleta({
+        relacionNombre: normalizedRelacion,
+        expectedTotal: validCantidad,
+        scannedConduces: scannedConducesForCurrentRelacion,
+        missingConduces,
+        fechaCarga: matchedConduce?.fechaCarga,
+        nota,
+        userId: user?.id,
+      });
+
+      setLastRelacionNotice({
+        tipo: 'incompleta',
+        relacion: normalizedRelacion,
+        escaneados: scannedCountForRelacion,
+        cantidad: validCantidad,
+        faltantes: missingConduces,
+      });
+
+      toast({
+        title: `Relación ${normalizedRelacion} marcada como incompleta`,
+        description:
+          missingConduces.length > 0
+            ? `Faltante registrado en Control de Conduces: ${missingConduces.join(', ')}. Ingresa una nueva relación para continuar.`
+            : `Registrada como incompleta (${scannedCountForRelacion}/${validCantidad}) en Control de Conduces.`,
+      });
+
+      // Reset fields so operator must enter new relation and quantity
+      setSelectedRelacion('');
+      setRelacionCantidad('');
+      setCurrentScanValue('');
+    } catch (error) {
+      console.error('Error marcando relación incompleta:', error);
+      toast({
+        title: 'Error',
+        description: 'No se pudo guardar el estado incompleto de la relación.',
+        variant: 'destructive',
+      });
+      throw error;
+    }
+  };
+
+  const handleResetRelacion = () => {
+    setSelectedRelacion('');
+    setRelacionCantidad('');
+    setCurrentScanValue('');
   };
   
   const handleScanBulto = async (encomendado: string, bultoId: string, conduceNumber: string) => {
@@ -172,7 +324,15 @@ const CargarCamiones = () => {
   };
   
   const handleDeleteConduceShipment = async (conduceNumber: string) => {
-    return await deleteConduceShipment(conduceNumber);
+    const result = await deleteConduceShipment(conduceNumber);
+    setRelacionScannedConduces((prev) => {
+      const next: Record<string, string[]> = {};
+      Object.entries(prev).forEach(([rel, list]) => {
+        next[rel] = list.filter((c) => c !== conduceNumber);
+      });
+      return next;
+    });
+    return result;
   };
 
   const handleDeleteBultoShipment = async (conduceNumber: string) => {
@@ -180,7 +340,9 @@ const CargarCamiones = () => {
   };
   
   const handleDeleteAllConduces = async () => {
-    return await clearConducesOnly();
+    const result = await clearConducesOnly();
+    setRelacionScannedConduces({});
+    return result;
   };
 
   const handleDeleteAllBultos = async () => {
@@ -268,7 +430,26 @@ const CargarCamiones = () => {
           loadVerifiedShipments={loadVerifiedShipments}
           isProcessing={isProcessing}
           selectedRelacion={selectedRelacion}
-          onRelacionChange={setSelectedRelacion}
+          onRelacionChange={(val) => {
+            setSelectedRelacion(val);
+            if (val.trim()) setLastRelacionNotice(null);
+          }}
+          relacionCantidad={relacionCantidad}
+          onRelacionCantidadChange={setRelacionCantidad}
+          scannedCountForRelacion={scannedCountForRelacion}
+          onResetRelacion={handleResetRelacion}
+          onOpenMarkIncomplete={() => setShowIncompleteDialog(true)}
+          lastRelacionNotice={lastRelacionNotice}
+        />
+
+        <IncompleteRelacionDialog
+          open={showIncompleteDialog}
+          onOpenChange={setShowIncompleteDialog}
+          relacionNombre={normalizedRelacion}
+          expectedTotal={validCantidad}
+          scannedConduces={scannedConducesForCurrentRelacion}
+          availableConduces={filteredConduces}
+          onConfirm={handleConfirmIncompleteRelacion}
         />
       </div>
     </Layout>

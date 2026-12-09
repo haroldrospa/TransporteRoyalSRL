@@ -6,6 +6,7 @@ import {
   buildMonitoreoCookie,
   buildClearMonitoreoCookie,
   isSecureRequest,
+  applyApiCors,
 } from '../_session.js';
 
 function parseBody(req) {
@@ -21,6 +22,7 @@ function parseBody(req) {
 }
 
 export default async function handler(req, res) {
+  applyApiCors(req, res);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -65,5 +67,5 @@ export default async function handler(req, res) {
 
   const token = signMonitoreoToken(auth.user?.uid);
   res.setHeader('Set-Cookie', buildMonitoreoCookie(token, secure));
-  return res.status(200).json({ unlocked: true });
+  return res.status(200).json({ unlocked: true, monitoreoToken: token });
 }

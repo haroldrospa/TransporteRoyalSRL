@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiFetch } from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import {
   RefreshCw,
@@ -57,7 +58,7 @@ export const GpsMonitoreoView: React.FC<GpsMonitoreoViewProps> = ({
     if (manual) setIsRefreshing(true);
 
     try {
-      const res = await fetch('/api/flota', {
+      const res = await apiFetch('/api/flota', {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',

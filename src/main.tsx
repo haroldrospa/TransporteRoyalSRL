@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.tsx';
 import './index.css';
 import 'leaflet/dist/leaflet.css';
+import { initNativeAndroid } from './lib/nativeAndroid';
+
+initNativeAndroid();
 
 // Handle chunk load errors when a new version is deployed to production
 window.addEventListener('vite:preloadError', (event) => {

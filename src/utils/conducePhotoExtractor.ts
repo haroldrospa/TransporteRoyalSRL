@@ -1,4 +1,5 @@
 import type { Cliente } from '@/types/cliente';
+import { apiFetch } from '@/lib/apiClient';
 
 export interface ExtractedConduceData {
   laboratorio: string | null;
@@ -391,7 +392,7 @@ export async function extractConduceFromPhoto(
   // Intento 1: Backend con Gemini Vision
   let fallbackReason: string | undefined;
   try {
-    const res = await fetch('/api/extract-conduce', {
+    const res = await apiFetch('/api/extract-conduce', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

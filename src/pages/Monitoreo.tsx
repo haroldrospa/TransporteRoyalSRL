@@ -17,6 +17,7 @@ import { mapDbConduceToConduce } from '@/utils/mappers/conduceMappers';
 import { GpsMonitoreoView } from '@/components/monitoreo/GpsMonitoreoView';
 import { GpsRecorridoView } from '@/components/monitoreo/GpsRecorridoView';
 import { MonitoreoPinGate } from '@/components/monitoreo/MonitoreoPinGate';
+import { apiFetch, clearNativeMonitoreoToken } from '@/lib/apiClient';
 import { Loader2, Satellite, Package, Lock, Route } from 'lucide-react';
 
 const MONITOREO_CACHE_KEY = 'royal_monitoreo_active_cache';
@@ -56,7 +57,7 @@ const Monitoreo: React.FC = () => {
   // Verificar si ya se desbloqueó monitoreo con clave admin en esta sesión
   useEffect(() => {
     let mounted = true;
-    fetch('/api/monitoreo/unlock', {
+    apiFetch('/api/monitoreo/unlock', {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
@@ -85,13 +86,14 @@ const Monitoreo: React.FC = () => {
 
   const handleLockMonitoreo = useCallback(async () => {
     try {
-      await fetch('/api/monitoreo/unlock', {
+      await apiFetch('/api/monitoreo/unlock', {
         method: 'DELETE',
         credentials: 'include',
       });
     } catch {
       // Safe ignore
     }
+    clearNativeMonitoreoToken();
     setIsUnlocked(false);
   }, []);
 

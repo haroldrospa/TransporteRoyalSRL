@@ -1,7 +1,8 @@
-import { verifyRequestAuth, verifyMonitoreoAccess } from './_session.js';
+import { verifyRequestAuth, verifyMonitoreoAccess, applyApiCors } from './_session.js';
 import { getFlotaFromNswox } from './_nswox.js';
 
 export default async function handler(req, res) {
+  applyApiCors(req, res);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');

@@ -18,7 +18,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { DateRange } from 'react-day-picker';
 import RegionToggle from '@/components/lam/RegionToggle';
+import ControlConducesDateFilter, { AvailableDateItem } from './ControlConducesDateFilter';
 import { Region } from '@/types/conduces';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -32,6 +34,9 @@ interface ControlConducesHeaderProps {
   voiceSpeed: number;
   onToggleVoice: () => void;
   onVoiceSpeedChange: (speed: number) => void;
+  dateRange: DateRange | undefined;
+  onDateRangeChange: (range: DateRange | undefined) => void;
+  availableDates: AvailableDateItem[];
 }
 
 const ControlConducesHeader = ({ 
@@ -42,7 +47,10 @@ const ControlConducesHeader = ({
   voiceEnabled,
   voiceSpeed,
   onToggleVoice,
-  onVoiceSpeedChange
+  onVoiceSpeedChange,
+  dateRange,
+  onDateRangeChange,
+  availableDates
 }: ControlConducesHeaderProps) => {
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -181,7 +189,16 @@ const ControlConducesHeader = ({
           </Button>
         </div>
       </div>
-      <RegionToggle regionActual={regionActual} onRegionChange={onRegionChange} />
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="min-w-0">
+          <RegionToggle regionActual={regionActual} onRegionChange={onRegionChange} />
+        </div>
+        <ControlConducesDateFilter
+          dateRange={dateRange}
+          onDateRangeChange={onDateRangeChange}
+          availableDates={availableDates}
+        />
+      </div>
     </div>
   );
 };

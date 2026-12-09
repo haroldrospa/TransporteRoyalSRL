@@ -56,6 +56,7 @@ export const ArduinoControlPanel: React.FC<ArduinoControlPanelProps> = ({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [showTechnicalInfo, setShowTechnicalInfo] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -197,12 +198,23 @@ export const ArduinoControlPanel: React.FC<ArduinoControlPanelProps> = ({
   }
 
   return (
-    <Card className={`bg-white border border-border/70 rounded-2xl shadow-sm p-4 sm:p-5 space-y-4 ${className}`}>
-      {/* 1. Header Minimalista y Barra de Estado */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-blue-50 text-royal-blue flex items-center justify-center border border-blue-100/80 shadow-xs">
-            <SlidersHorizontal className="h-4 w-4" />
+    <Card className={`bg-white border border-border/70 rounded-2xl shadow-sm transition-all ${isExpanded ? 'p-4 sm:p-5 space-y-4' : 'px-4 py-2.5'} ${className}`}>
+      {/* 1. Header Minimalista y Barra de Estado (Clic para expandir/minimizar) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setIsExpanded((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsExpanded((prev) => !prev);
+          }
+        }}
+        className={`flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none ${isExpanded ? 'pb-3 border-b border-slate-100' : ''}`}
+      >
+        <div className="flex items-center gap-2.5">
+          <div className={`rounded-xl bg-blue-50 text-royal-blue flex items-center justify-center border border-blue-100/80 shadow-xs ${isExpanded ? 'w-9 h-9' : 'w-7 h-7'}`}>
+            <SlidersHorizontal className={isExpanded ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -213,13 +225,15 @@ export const ArduinoControlPanel: React.FC<ArduinoControlPanelProps> = ({
                 ESP8266
               </span>
             </div>
-            <p className="text-[11px] text-slate-500">
-              Sincronización en tiempo real con cinta y compuertas físicas
-            </p>
+            {isExpanded && (
+              <p className="text-[11px] text-slate-500">
+                Sincronización en tiempo real con cinta y compuertas físicas
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Píldoras de Estado en Tiempo Real */}
+        {/* Píldoras de Estado en Tiempo Real + Toggle */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Estado de Conexión del ESP8266 */}
           {debugInfo?.isConnected ? (
@@ -257,9 +271,19 @@ export const ArduinoControlPanel: React.FC<ArduinoControlPanelProps> = ({
               </span>
             )}
           </div>
+
+          <button
+            type="button"
+            aria-label={isExpanded ? 'Minimizar panel de transportador' : 'Expandir panel de transportador'}
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+          >
+            {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
         </div>
       </div>
 
+      {isExpanded && (
+        <>
       {/* 2. Sección de Controles en 2 Filas */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         {/* Columna Izquierda (5 cols): Cinta Transportadora */}
@@ -420,6 +444,8 @@ export const ArduinoControlPanel: React.FC<ArduinoControlPanelProps> = ({
             El microcontrolador ESP8266 consulta esta dirección cada 1 segundo en texto plano para mover los servomotores físicos de la maqueta.
           </p>
         </div>
+      )}
+        </>
       )}
     </Card>
   );
