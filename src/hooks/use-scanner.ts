@@ -29,6 +29,7 @@ interface UseScannerProps {
   onNotFound: (scanValue: string, scanType: 'conduce' | 'bulto') => void;
   onUpdateScanValue: (value: string, type: 'conduce' | 'bulto') => void;
   isProcessing: boolean;
+  selectedLaboratorio?: string;
   selectedRelacion?: string;
   relacionCantidad?: number;
   scannedCountForRelacion?: number;
@@ -44,6 +45,7 @@ export const useScanner = ({
   onNotFound,
   onUpdateScanValue,
   isProcessing,
+  selectedLaboratorio,
   selectedRelacion,
   relacionCantidad = 0,
   scannedCountForRelacion = 0
@@ -69,7 +71,8 @@ export const useScanner = ({
 
   const isConduceScanLocked =
     scanType === 'conduce' &&
-    (!selectedRelacion?.trim() ||
+    (!selectedLaboratorio?.trim() ||
+      !selectedRelacion?.trim() ||
       !relacionCantidad ||
       relacionCantidad <= 0 ||
       scannedCountForRelacion >= relacionCantidad);
@@ -136,8 +139,12 @@ export const useScanner = ({
       return;
     }
 
-    // Validate that relation number and quantity are set and not completed when scanning conduces
+    // Validate that laboratory, relation number and quantity are set and not completed when scanning conduces
     if (scanType === 'conduce') {
+      if (!selectedLaboratorio?.trim()) {
+        emitStatusMessage('Debe seleccionar el laboratorio antes de escanear conduces', 'error');
+        return;
+      }
       if (!selectedRelacion?.trim()) {
         emitStatusMessage('Debe ingresar el número de relación antes de escanear conduces', 'error');
         return;

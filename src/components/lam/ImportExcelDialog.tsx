@@ -55,12 +55,20 @@ const ImportExcelDialog = ({ isOpen, onOpenChange, onImportSuccess }: ImportExce
           description: result.message,
         });
         
-        if (result.createdClients && result.createdClients.length > 0) {
-          setCreatedClients(result.createdClients);
+        const hasCreatedClients = Boolean(result.createdClients && result.createdClients.length > 0);
+        const hasErrors = Boolean(result.errors && result.errors.length > 0);
+
+        if (hasCreatedClients) {
+          setCreatedClients(result.createdClients!);
         }
         
-        if (result.errors && result.errors.length > 0) {
-          setErrors(result.errors);
+        if (hasErrors) {
+          setErrors(result.errors!);
+        }
+
+        if (hasCreatedClients || hasErrors) {
+          setShowDuplicateConduces(false);
+          await onImportSuccess();
         } else {
           onOpenChange(false);
           setShowDuplicateConduces(false);
@@ -110,10 +118,18 @@ const ImportExcelDialog = ({ isOpen, onOpenChange, onImportSuccess }: ImportExce
       return;
     }
 
-    if (!file.name.endsWith('.xlsx')) {
+    const lowerName = file.name.toLowerCase();
+    const isInnovacionQuimica = values.laboratorio === 'Innovacion Quimica';
+    const isValidExt = isInnovacionQuimica
+      ? lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')
+      : lowerName.endsWith('.xlsx');
+
+    if (!isValidExt) {
       toast({
         title: "Formato incorrecto",
-        description: "El archivo debe ser de tipo Excel (.xlsx)",
+        description: isInnovacionQuimica
+          ? "El archivo debe ser Excel (.xlsx, .xls) o CSV (.csv)"
+          : "El archivo debe ser de tipo Excel (.xlsx)",
         variant: "destructive"
       });
       return;
@@ -161,7 +177,7 @@ const ImportExcelDialog = ({ isOpen, onOpenChange, onImportSuccess }: ImportExce
         <DialogHeader>
           <DialogTitle>Cargar archivo de conduces</DialogTitle>
           <DialogDescription>
-            Importar conduces desde archivo Excel (.xlsx)
+            Importar conduces desde archivo Excel (.xlsx, .xls) o CSV
           </DialogDescription>
         </DialogHeader>
         
@@ -171,9 +187,11 @@ const ImportExcelDialog = ({ isOpen, onOpenChange, onImportSuccess }: ImportExce
             <AlertTitle className="text-amber-600">Se crearon clientes nuevos</AlertTitle>
             <AlertDescription>
               <div className="text-sm text-amber-800 mb-1">
-                Se crearon {createdClients.length} cliente(s) con datos vacíos que necesitarán ser completados:
+                {lastValuesRef.current?.laboratorio === 'Innovacion Quimica'
+                  ? `Se registraron ${createdClients.length} cliente(s) nuevos automáticamente (desde 20500) con los datos del archivo:`
+                  : `Se crearon ${createdClients.length} cliente(s) con datos vacíos que necesitarán ser completados:`}
               </div>
-              <div className="flex flex-wrap gap-1 mt-2">
+              <div className="flex flex-wrap gap-1 mt-2 max-h-32 overflow-y-auto">
                 {createdClients.map((clientNum, idx) => (
                   <Badge key={idx} variant="outline" className="bg-amber-100 border-amber-300 text-amber-800">
                     {clientNum}

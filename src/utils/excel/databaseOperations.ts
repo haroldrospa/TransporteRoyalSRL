@@ -54,7 +54,7 @@ export const insertConduces = async (conduces: any[]) => {
 /**
  * Creates empty clients in the database with minimal data
  */
-export const createEmptyClientes = async (clientesNumeros: string[], defaultZone: 'Norte' | 'Sur' = 'Norte') => {
+export const createEmptyClientes = async (clientesNumeros: string[], defaultZone: 'Norte' | 'Sur' | 'Este' = 'Norte') => {
   if (!clientesNumeros || clientesNumeros.length === 0) {
     return [];
   }
@@ -128,7 +128,7 @@ export const createEmptyClientes = async (clientesNumeros: string[], defaultZone
  */
 export const createOrFetchClientesByRnc = async (
   rncList: string[], 
-  defaultZone: 'Norte' | 'Sur' = 'Norte'
+  defaultZone: 'Norte' | 'Sur' | 'Este' = 'Norte'
 ): Promise<{ clientesByRnc: Map<string, Cliente>; createdRncs: string[] }> => {
   if (!rncList || rncList.length === 0) {
     return { clientesByRnc: new Map(), createdRncs: [] };

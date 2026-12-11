@@ -23,8 +23,12 @@ function normalizeFechaCargaYMD(fecha?: string): string {
   return trimmed.split('T')[0];
 }
 
-export async function ensureRelacionExists(relacionNombre: string): Promise<{ id: string; nombre: string }> {
+export async function ensureRelacionExists(
+  relacionNombre: string,
+  laboratorio?: string
+): Promise<{ id: string; nombre: string }> {
   const nombre = relacionNombre.trim();
+  const lab = laboratorio?.trim() || '';
   if (!nombre) {
     throw new Error('Nombre de relación inválido');
   }
@@ -45,7 +49,10 @@ export async function ensureRelacionExists(relacionNombre: string): Promise<{ id
 
   const { data: created, error: createError } = await supabase
     .from('relaciones_conduces')
-    .insert({ nombre, descripcion: `Relación ${nombre}` })
+    .insert({
+      nombre,
+      descripcion: lab ? `${lab} · Relación ${nombre}` : `Relación ${nombre}`,
+    })
     .select('id, nombre')
     .single();
 
@@ -69,12 +76,17 @@ export async function ensureRelacionExists(relacionNombre: string): Promise<{ id
   throw createError || new Error('No se pudo crear la relación');
 }
 
-export async function updateConduceRelation(conduceNumber: string, selectedRelacion: string) {
+export async function updateConduceRelation(
+  conduceNumber: string,
+  selectedRelacion: string,
+  laboratorio?: string
+) {
   const nombre = selectedRelacion.trim();
+  const lab = laboratorio?.trim() || '';
   if (!nombre) return;
 
   // Ensure the relation exists in relaciones_conduces so Control de Conduces picks it up immediately
-  await ensureRelacionExists(nombre);
+  await ensureRelacionExists(nombre, lab);
 
   const { error: updateError } = await supabase
     .from('conduces')
@@ -86,6 +98,15 @@ export async function updateConduceRelation(conduceNumber: string, selectedRelac
     throw new Error('Error al actualizar la relación del conduce');
   }
 
+  // Populate laboratorio only if the conduce did not have one assigned yet
+  if (lab) {
+    await supabase
+      .from('conduces')
+      .update({ laboratorio: lab })
+      .eq('numero_conduce', conduceNumber)
+      .or('laboratorio.is.null,laboratorio.eq.');
+  }
+
   // Invalidate Control de Conduces cache so the new assignment appears immediately
   clearControlConducesCache();
 }
@@ -94,13 +115,13 @@ export async function saveConduceRelation(
   conduceNumber: string,
   relacionNombre: string,
   userId: string,
-  options?: { fechaCarga?: string; expectedTotal?: number }
+  options?: { fechaCarga?: string; expectedTotal?: number; laboratorio?: string }
 ) {
   try {
     const nombre = relacionNombre.trim();
     if (!nombre) return;
 
-    const relacion = await ensureRelacionExists(nombre);
+    const relacion = await ensureRelacionExists(nombre, options?.laboratorio);
 
     const today = getLocalTodayYMD();
     const fechaCargaYMD = normalizeFechaCargaYMD(options?.fechaCarga);
@@ -223,6 +244,7 @@ export async function saveConduceRelation(
 
 export async function markRelacionIncompleta(params: {
   relacionNombre: string;
+  laboratorio?: string;
   expectedTotal: number;
   scannedConduces: string[];
   missingConduces: string[];
@@ -231,9 +253,10 @@ export async function markRelacionIncompleta(params: {
   userId?: string;
 }) {
   const nombre = params.relacionNombre.trim();
+  const lab = params.laboratorio?.trim() || '';
   if (!nombre) throw new Error('Número de relación requerido');
 
-  const relacion = await ensureRelacionExists(nombre);
+  const relacion = await ensureRelacionExists(nombre, lab);
   const today = getLocalTodayYMD();
   const fechaCargaYMD = normalizeFechaCargaYMD(params.fechaCarga);
   const cleanMissing = Array.from(
@@ -294,6 +317,7 @@ export async function markRelacionIncompleta(params: {
 
   const metadata = JSON.stringify({
     tipo: 'incompleta',
+    laboratorio: lab || undefined,
     fecha_carga: fechaCargaYMD,
     esperados: params.expectedTotal,
     escaneados: scannedCount,

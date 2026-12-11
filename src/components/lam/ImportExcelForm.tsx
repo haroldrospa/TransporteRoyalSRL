@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2 } from 'lucide-react';
+import { Loader2, FileSpreadsheet } from 'lucide-react';
 import { ImportFormValues } from '@/types/importTypes';
 import { format } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,7 +15,7 @@ import { isAdministrator } from '@/utils/userPermissions';
 
 const importFormSchema = z.object({
   fechaSalida: z.string().min(1, 'Debe ingresar una fecha de salida'),
-  region: z.enum(['Norte', 'Sur']),
+  region: z.enum(['Norte', 'Sur', 'Este']),
   laboratorio: z.enum(['LAM', 'Fersuaz', 'Taapharmaceutica', 'Innovacion Quimica', 'Krishpar Care Dominicana', 'Krishpar care dominicana'], {
     required_error: 'Debe seleccionar un laboratorio'
   }),
@@ -56,6 +56,14 @@ const ImportExcelForm = ({ isUploading, onFileUpload }: ImportExcelFormProps) =>
   };
 
   const formatType = form.watch('formatType');
+  const selectedLab = form.watch('laboratorio');
+  const isInnovacionQuimica = selectedLab === 'Innovacion Quimica';
+
+  useEffect(() => {
+    if (isInnovacionQuimica && form.getValues('formatType') !== 'asignados') {
+      form.setValue('formatType', 'asignados');
+    }
+  }, [isInnovacionQuimica, form]);
 
   return (
     <Form {...form}>
@@ -122,40 +130,56 @@ const ImportExcelForm = ({ isUploading, onFileUpload }: ImportExcelFormProps) =>
           )}
         />
 
-        <FormField
-          control={form.control}
-          name="formatType"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Formato del archivo *</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value}>
-                <FormControl>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Seleccionar formato" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  <SelectItem value="asignados">Asignado a clientes (formato estándar)</SelectItem>
-                  <SelectItem value="sin_asignar">Sin asignar (Fecha | Conduce # | Cliente | Bultos | Destino)</SelectItem>
-                </SelectContent>
-              </Select>
-              <FormMessage />
-              {formatType === 'sin_asignar' && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Los conduces se importarán sin número de cliente. Razón social y ciudad se llenarán con los datos del Excel.
-                </p>
-              )}
-            </FormItem>
-          )}
-        />
+        {isInnovacionQuimica ? (
+          <div className="rounded-lg border border-emerald-600/30 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              <span>Formato Innovacion Quimica (.xlsx, .xls, .csv)</span>
+            </div>
+            <p className="text-[11px] text-emerald-900/80 dark:text-emerald-200/80 leading-snug">
+              Extrae automáticamente todas las hojas y tablas (Fecha de carga, Factura / Conduce,
+              Nombre Cliente, Bultos, Provincia, Dirección y Teléfono). Asocia clientes existentes y
+              crea los nuevos a partir del código <strong>20500</strong> asignando su región según la provincia.
+            </p>
+          </div>
+        ) : (
+          <FormField
+            control={form.control}
+            name="formatType"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Formato del archivo *</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar formato" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="asignados">Asignado a clientes (formato estándar)</SelectItem>
+                    <SelectItem value="sin_asignar">Sin asignar (Fecha | Conduce # | Cliente | Bultos | Destino)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+                {formatType === 'sin_asignar' && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Los conduces se importarán sin número de cliente. Razón social y ciudad se llenarán con los datos del Excel.
+                  </p>
+                )}
+              </FormItem>
+            )}
+          />
+        )}
 
         <FormField
           control={form.control}
           name="region"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Región *</FormLabel>
-              <Select onValueChange={field.onChange} defaultValue={field.value}>
+              <FormLabel>
+                {isInnovacionQuimica ? 'Región por defecto (respaldo)' : 'Región *'}
+              </FormLabel>
+              <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
                   <SelectTrigger>
                     <SelectValue placeholder="Seleccionar región" />
@@ -168,6 +192,11 @@ const ImportExcelForm = ({ isUploading, onFileUpload }: ImportExcelFormProps) =>
                 </SelectContent>
               </Select>
               <FormMessage />
+              {isInnovacionQuimica && (
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  La región de cada conduce se detecta automáticamente por su Provincia / Cliente; esta solo se usa si alguna fila no trae provincia.
+                </p>
+              )}
             </FormItem>
           )}
         />
@@ -176,7 +205,11 @@ const ImportExcelForm = ({ isUploading, onFileUpload }: ImportExcelFormProps) =>
           <input
             id="excelFileInput"
             type="file"
-            accept=".xlsx"
+            accept={
+              isInnovacionQuimica
+                ? '.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv'
+                : '.xlsx'
+            }
             onChange={(e) => onFileUpload(e, form.getValues())}
           />
         </div>

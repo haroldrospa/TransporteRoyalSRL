@@ -46,6 +46,8 @@ interface CargarCamionesContentProps {
   onExportShipments: () => void;
   loadVerifiedShipments: () => Promise<void>;
   isProcessing: boolean;
+  selectedLaboratorio: string;
+  onLaboratorioChange: (laboratorio: string) => void;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
   relacionCantidad: string;
@@ -87,6 +89,8 @@ const CargarCamionesContent = ({
   onExportShipments,
   loadVerifiedShipments,
   isProcessing,
+  selectedLaboratorio,
+  onLaboratorioChange,
   selectedRelacion,
   onRelacionChange,
   relacionCantidad,
@@ -176,6 +180,8 @@ const CargarCamionesContent = ({
                 setScanValue={setCurrentScanValue}
                 setScanType={setCurrentScanType}
                 isProcessing={isProcessing}
+                selectedLaboratorio={selectedLaboratorio}
+                onLaboratorioChange={onLaboratorioChange}
                 selectedRelacion={selectedRelacion}
                 onRelacionChange={onRelacionChange}
                 relacionCantidad={relacionCantidad}

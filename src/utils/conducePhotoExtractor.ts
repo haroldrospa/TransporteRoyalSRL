@@ -1,5 +1,6 @@
 import type { Cliente } from '@/types/cliente';
 import { apiFetch } from '@/lib/apiClient';
+import { encontrarProvinciaPorCiudad } from '@/constants/provinciasCiudades';
 
 export interface ExtractedConduceData {
   laboratorio: string | null;
@@ -447,6 +448,8 @@ function normalizeText(input: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\bFARAMACIA\b/g, 'FARMACIA')
+    .replace(/\bFAMACIA\b/g, 'FARMACIA')
     .replace(/\bFARM\.?\b/g, 'FARMACIA')
     .replace(/\bSTA\b/g, 'SANTA')
     .replace(/\bSTO\b/g, 'SANTO')
@@ -454,6 +457,99 @@ function normalizeText(input: string): string {
     .replace(/\bDRA\b/g, 'DOCTORA')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Expands parenthetical aliases such as "FARMACIA CUSSIN (ANTIGUA FARMACIA DISLA)"
+ * into candidate name variants so matching works against either the current or former name.
+ */
+function expandNameVariants(raw: string): string[] {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return [];
+
+  const variants = new Set<string>([trimmed]);
+  const parenRegex = /\(([^)]+)\)/g;
+  let match: RegExpExecArray | null;
+  let hasParens = false;
+
+  while ((match = parenRegex.exec(trimmed)) !== null) {
+    hasParens = true;
+    const inner = match[1]
+      .replace(/^\s*(ANTIGUA|ANTES|EX|ACTUALMENTE|CONOCIDA\s+COMO|ALIAS)\s+/i, '')
+      .trim();
+    if (inner.length >= 3) {
+      variants.add(inner);
+    }
+  }
+
+  if (hasParens) {
+    const withoutParens = trimmed.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (withoutParens.length >= 3) {
+      variants.add(withoutParens);
+    }
+  }
+
+  return Array.from(variants);
+}
+
+function computeBestVariantSimilarity(queryRaw: string, targetRaw: string): number {
+  const qVariants = expandNameVariants(queryRaw);
+  const tVariants = expandNameVariants(targetRaw);
+  let best = 0;
+  for (const qv of qVariants) {
+    for (const tv of tVariants) {
+      const s = computeNameSimilarity(qv, tv);
+      if (s > best) best = s;
+    }
+  }
+  return best;
+}
+
+function locationsMatch(
+  extractedCiudadRaw: string,
+  extractedDireccionRaw: string,
+  clientCiudadRaw: string
+): 'match' | 'mismatch' | 'unknown' {
+  const normClientCity = normalizeText(clientCiudadRaw);
+  if (!normClientCity) return 'unknown';
+
+  const normExtractedCity = normalizeText(extractedCiudadRaw);
+  const normExtractedDir = normalizeText(extractedDireccionRaw);
+  if (!normExtractedCity && !normExtractedDir) return 'unknown';
+
+  // Direct city/province substring match
+  if (
+    normExtractedCity &&
+    (normClientCity.includes(normExtractedCity) || normExtractedCity.includes(normClientCity))
+  ) {
+    return 'match';
+  }
+
+  // Client city appears inside extracted address (e.g. client city "MOCA" in "... MOCA ..." while province is "ESPAILLAT")
+  if (normExtractedDir && normClientCity.length >= 3 && normExtractedDir.includes(normClientCity)) {
+    return 'match';
+  }
+
+  // Province-level equivalence (e.g. "MOCA" -> "Espaillat", "COTUI" -> "Sanchez Ramirez")
+  if (normExtractedCity) {
+    const clientProv = encontrarProvinciaPorCiudad(clientCiudadRaw);
+    const extractedProv = encontrarProvinciaPorCiudad(extractedCiudadRaw);
+    const normClientProv = clientProv ? normalizeText(clientProv) : '';
+    const normExtractedProv = extractedProv ? normalizeText(extractedProv) : normExtractedCity;
+
+    if (
+      normClientProv &&
+      normExtractedProv &&
+      (normClientProv === normExtractedProv ||
+        normClientProv.includes(normExtractedProv) ||
+        normExtractedProv.includes(normClientProv))
+    ) {
+      return 'match';
+    }
+    return 'mismatch';
+  }
+
+  return 'unknown';
 }
 
 function extractWeightedTokens(normalized: string): Map<string, number> {
@@ -573,35 +669,30 @@ export function matchClienteFromExtracted(
     }
   }
 
-  const normCiudadExtracted = normalizeText(extracted.ciudad);
   const scored: Array<{ cliente: Cliente; score: number; matchedBy: 'establecimiento' | 'cliente' }> = [];
 
   for (const c of clientes) {
     if (!c?.razonSocial) continue;
 
     const estScore = extracted.establecimiento
-      ? computeNameSimilarity(extracted.establecimiento, c.razonSocial)
+      ? computeBestVariantSimilarity(extracted.establecimiento, c.razonSocial)
       : 0;
-    const cliScore = extracted.cliente
-      ? computeNameSimilarity(extracted.cliente, c.razonSocial)
-      : 0;
+    const cliScore =
+      extracted.cliente && extracted.cliente !== extracted.establecimiento
+        ? computeBestVariantSimilarity(extracted.cliente, c.razonSocial)
+        : 0;
 
     let bestScore = Math.max(estScore, cliScore);
     const matchedBy: 'establecimiento' | 'cliente' = estScore >= cliScore ? 'establecimiento' : 'cliente';
 
     if (bestScore < 0.35) continue;
 
-    // Ajuste por ciudad cuando ambas están presentes
-    const normCiudadClient = normalizeText(c.ciudad || '');
-    if (normCiudadExtracted && normCiudadClient) {
-      if (
-        normCiudadClient.includes(normCiudadExtracted) ||
-        normCiudadExtracted.includes(normCiudadClient)
-      ) {
-        bestScore = Math.min(0.99, bestScore + 0.08);
-      } else {
-        bestScore = Math.max(0, bestScore - 0.06);
-      }
+    // Ajuste por ciudad / provincia / dirección cuando están presentes
+    const locStatus = locationsMatch(extracted.ciudad, extracted.direccion, c.ciudad || '');
+    if (locStatus === 'match') {
+      bestScore = Math.min(0.99, bestScore + 0.08);
+    } else if (locStatus === 'mismatch') {
+      bestScore = Math.max(0, bestScore - 0.06);
     }
 
     scored.push({ cliente: c, score: bestScore, matchedBy });

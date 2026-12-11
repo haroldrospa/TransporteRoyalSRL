@@ -382,13 +382,15 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
     encomendado: string, 
     conduceNumber: string,
     selectedRelacion?: string,
-    relacionCantidad?: number
+    relacionCantidad?: number,
+    selectedLaboratorio?: string
   ): Promise<boolean> => {
     if (isProcessing) return false;
     
     const normalizedRelacion = selectedRelacion?.trim() || '';
+    const normalizedLab = selectedLaboratorio?.trim() || '';
     setIsProcessing(true);
-    console.log('🔄 handleScanConduce called:', { encomendado, conduceNumber, normalizedRelacion, relacionCantidad, isOnline });
+    console.log('🔄 handleScanConduce called:', { encomendado, conduceNumber, normalizedRelacion, relacionCantidad, normalizedLab, isOnline });
     
     try {
       const conduce = conduces.find(c => c.numeroConduce === conduceNumber);
@@ -491,11 +493,12 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
 
           if (shouldAssignRelacionAny) {
             const { user_id } = getUserInfo(currentUser);
-            updateConduceRelation(conduceNumber, normalizedRelacion)
+            updateConduceRelation(conduceNumber, normalizedRelacion, normalizedLab)
               .then(() =>
                 saveConduceRelation(conduceNumber, normalizedRelacion, user_id, {
                   fechaCarga: conduceAny.fecha_carga,
                   expectedTotal: relacionCantidad,
+                  laboratorio: normalizedLab,
                 })
               )
               .catch(err => console.warn('Error assigning relation (conduceAny):', err));
@@ -626,16 +629,19 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
         if (shouldAssignRelacion) {
           setConduces(prev =>
             prev.map(c =>
-              c.numeroConduce === conduceNumber ? { ...c, relacion: normalizedRelacion } : c
+              c.numeroConduce === conduceNumber
+                ? { ...c, relacion: normalizedRelacion, laboratorio: c.laboratorio || normalizedLab }
+                : c
             )
           );
           if (isOnline) {
             const { user_id } = getUserInfo(currentUser);
-            updateConduceRelation(conduceNumber, normalizedRelacion)
+            updateConduceRelation(conduceNumber, normalizedRelacion, normalizedLab)
               .then(() =>
                 saveConduceRelation(conduceNumber, normalizedRelacion, user_id, {
                   fechaCarga: conduce.fechaCarga,
                   expectedTotal: relacionCantidad,
+                  laboratorio: normalizedLab,
                 })
               )
               .catch(err => console.warn('Error assigning relation on existing scan:', err));
@@ -682,9 +688,21 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
       });
 
       if (normalizedRelacion) {
+        if (
+          normalizedLab &&
+          conduce.laboratorio &&
+          conduce.laboratorio.trim().toLowerCase() !== normalizedLab.toLowerCase()
+        ) {
+          toast({
+            title: 'Aviso de laboratorio diferente',
+            description: `El conduce ${conduceNumber} pertenece a "${conduce.laboratorio}" (seleccionaste "${normalizedLab}").`,
+          });
+        }
         setConduces(prev =>
           prev.map(c =>
-            c.numeroConduce === conduceNumber ? { ...c, relacion: normalizedRelacion } : c
+            c.numeroConduce === conduceNumber
+              ? { ...c, relacion: normalizedRelacion, laboratorio: c.laboratorio || normalizedLab }
+              : c
           )
         );
       }
@@ -701,11 +719,12 @@ export const useFastCargarCamiones = (currentUser?: CurrentUser | null) => {
         });
         
         if (normalizedRelacion) {
-          updateConduceRelation(conduceNumber, normalizedRelacion)
+          updateConduceRelation(conduceNumber, normalizedRelacion, normalizedLab)
             .then(() =>
               saveConduceRelation(conduceNumber, normalizedRelacion, user_id, {
                 fechaCarga: conduce.fechaCarga,
                 expectedTotal: relacionCantidad,
+                laboratorio: normalizedLab,
               })
             )
             .catch(err => console.warn('Error assigning relation:', err));

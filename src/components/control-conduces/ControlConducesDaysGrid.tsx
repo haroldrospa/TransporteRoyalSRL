@@ -13,6 +13,7 @@ import {
   Send,
   ChevronRight,
   FolderOpen,
+  FlaskConical,
 } from 'lucide-react';
 import type { RelacionConducesData } from '@/hooks/useControlConduces';
 import {
@@ -159,6 +160,13 @@ const ControlConducesDaysGrid = ({
               ? Math.round(((recibidos + noRecibidos) / totalConduces) * 100)
               : 0;
 
+          const labCountsMap = new Map<string, number>();
+          relaciones.forEach((r) => {
+            const lab = r.laboratorio || 'Sin laboratorio';
+            labCountsMap.set(lab, (labCountsMap.get(lab) || 0) + 1);
+          });
+          const labCounts = Array.from(labCountsMap.entries()).sort((a, b) => b[1] - a[1]);
+
           const previewNombres = relaciones.slice(0, 4).map((r) => r.relacion.nombre);
           const extraRelaciones = Math.max(0, relaciones.length - previewNombres.length);
 
@@ -271,6 +279,22 @@ const ControlConducesDaysGrid = ({
                     <p className="text-base font-semibold text-orange-500">{pendientes}</p>
                   </div>
                 </div>
+
+                {/* Laboratory breakdown pills */}
+                {labCounts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {labCounts.map(([lab, count]) => (
+                      <Badge
+                        key={lab}
+                        variant="outline"
+                        className="text-[10px] font-semibold px-2 py-0.5 border-primary/30 bg-primary/5 text-primary gap-1"
+                      >
+                        <FlaskConical className="h-2.5 w-2.5" />
+                        {lab} ({count})
+                      </Badge>
+                    ))}
+                  </div>
+                )}
 
                 {/* Relation pills preview */}
                 <div className="flex flex-wrap items-center gap-1">

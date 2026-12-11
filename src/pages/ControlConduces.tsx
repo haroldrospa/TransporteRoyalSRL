@@ -4,7 +4,7 @@ import Layout from '@/components/Layout';
 import { useControlConduces } from '@/hooks/useControlConduces';
 import { useAuth } from '@/contexts/AuthContext';
 import { useVoiceAnnouncement } from '@/hooks/useVoiceAnnouncement';
-import ControlConducesHeader from '@/components/control-conduces/ControlConducesHeader';
+import ControlConducesHeader, { AvailableLabItem } from '@/components/control-conduces/ControlConducesHeader';
 import ControlConducesScanSection from '@/components/control-conduces/ControlConducesScanSection';
 import ControlConducesDaysGrid from '@/components/control-conduces/ControlConducesDaysGrid';
 import ControlConducesRelacionesGrid from '@/components/control-conduces/ControlConducesRelacionesGrid';
@@ -14,6 +14,14 @@ import { Region } from '@/types/conduces';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Calendar } from 'lucide-react';
+
+const KNOWN_LAB_ORDER = [
+  'LAM',
+  'Fersuaz',
+  'Taapharmaceutica',
+  'Innovacion Quimica',
+  'Krishpar Care Dominicana',
+];
 
 const normalizeFechaYMD = (fecha: unknown): string => {
   if (!fecha || typeof fecha !== 'string') return '';
@@ -33,6 +41,7 @@ const ControlConduces = () => {
   const { user } = useAuth();
   const [scanValue, setScanValue] = useState('');
   const [regionActual, setRegionActual] = useState<Region | string>('Norte');
+  const [laboratorioActual, setLaboratorioActual] = useState<string>('Todos');
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [selectedFecha, setSelectedFecha] = useState<string | null>(null);
   const { voiceEnabled, voiceSpeed, toggleVoice, updateVoiceSpeed, announceConduce } = useVoiceAnnouncement();
@@ -77,10 +86,54 @@ const ControlConduces = () => {
     return filtered;
   }, [relacionesPorFecha, regionActual]);
 
-  // Unique available dates for the selected region (smart sorted: today/recent first, future anomalies last)
+  // Available laboratories and relation counts within the selected region
+  const availableLabs = useMemo<AvailableLabItem[]>(() => {
+    const counts = new Map<string, number>();
+    KNOWN_LAB_ORDER.forEach((lab) => counts.set(lab, 0));
+
+    Object.values(regionRelacionesPorFecha).forEach((relaciones) => {
+      if (!Array.isArray(relaciones)) return;
+      relaciones.forEach((rel) => {
+        const lab = rel?.laboratorio || 'Sin laboratorio';
+        counts.set(lab, (counts.get(lab) || 0) + 1);
+      });
+    });
+
+    const knownItems: AvailableLabItem[] = KNOWN_LAB_ORDER.map((lab) => ({
+      laboratorio: lab,
+      count: counts.get(lab) || 0,
+    }));
+
+    const extraItems: AvailableLabItem[] = Array.from(counts.entries())
+      .filter(([lab, count]) => !KNOWN_LAB_ORDER.includes(lab) && count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([laboratorio, count]) => ({ laboratorio, count }));
+
+    return [...knownItems, ...extraItems];
+  }, [regionRelacionesPorFecha]);
+
+  // Filter relaciones by selected laboratory
+  const regionLabRelacionesPorFecha = useMemo(() => {
+    if (!laboratorioActual || laboratorioActual === 'Todos') {
+      return regionRelacionesPorFecha;
+    }
+
+    const filtered: typeof regionRelacionesPorFecha = {};
+    Object.entries(regionRelacionesPorFecha).forEach(([fecha, relaciones]) => {
+      const matching = relaciones.filter(
+        (rel) => (rel?.laboratorio || 'Sin laboratorio') === laboratorioActual
+      );
+      if (matching.length > 0) {
+        filtered[fecha] = matching;
+      }
+    });
+    return filtered;
+  }, [regionRelacionesPorFecha, laboratorioActual]);
+
+  // Unique available dates for the selected region & laboratory (smart sorted)
   const availableDates = useMemo<AvailableDateItem[]>(() => {
     const byDate = new Map<string, number>();
-    Object.entries(regionRelacionesPorFecha).forEach(([fecha, relaciones]) => {
+    Object.entries(regionLabRelacionesPorFecha).forEach(([fecha, relaciones]) => {
       const normalized = normalizeFechaYMD(fecha);
       if (!normalized) return;
       byDate.set(normalized, (byDate.get(normalized) || 0) + relaciones.length);
@@ -88,20 +141,20 @@ const ControlConduces = () => {
     return Array.from(byDate.entries())
       .map(([fecha, count]) => ({ fecha, count }))
       .sort((a, b) => compareFechasSmart(a.fecha, b.fecha));
-  }, [regionRelacionesPorFecha]);
+  }, [regionLabRelacionesPorFecha]);
 
   // Filter relaciones by date or date range
   const filteredRelacionesPorFecha = useMemo(() => {
-    if (!dateRange?.from) return regionRelacionesPorFecha;
+    if (!dateRange?.from) return regionLabRelacionesPorFecha;
 
     const fromYMD = toLocalYMD(dateRange.from);
-    if (!fromYMD) return regionRelacionesPorFecha;
+    if (!fromYMD) return regionLabRelacionesPorFecha;
     const toYMD = (dateRange.to ? toLocalYMD(dateRange.to) : '') || fromYMD;
     const startYMD = fromYMD <= toYMD ? fromYMD : toYMD;
     const endYMD = fromYMD <= toYMD ? toYMD : fromYMD;
 
-    const filtered: typeof regionRelacionesPorFecha = {};
-    Object.entries(regionRelacionesPorFecha).forEach(([fecha, relaciones]) => {
+    const filtered: typeof regionLabRelacionesPorFecha = {};
+    Object.entries(regionLabRelacionesPorFecha).forEach(([fecha, relaciones]) => {
       const fechaYMD = normalizeFechaYMD(fecha);
       if (fechaYMD && fechaYMD >= startYMD && fechaYMD <= endYMD) {
         filtered[fecha] = relaciones;
@@ -109,7 +162,7 @@ const ControlConduces = () => {
     });
 
     return filtered;
-  }, [regionRelacionesPorFecha, dateRange]);
+  }, [regionLabRelacionesPorFecha, dateRange]);
 
   const handleDateRangeChange = (nextRange: DateRange | undefined) => {
     setDateRange(nextRange);
@@ -166,6 +219,9 @@ const ControlConduces = () => {
           onRefresh={() => refreshData(true)}
           regionActual={regionActual}
           onRegionChange={setRegionActual}
+          laboratorioActual={laboratorioActual}
+          onLaboratorioChange={setLaboratorioActual}
+          availableLabs={availableLabs}
           voiceEnabled={voiceEnabled}
           voiceSpeed={voiceSpeed}
           onToggleVoice={toggleVoice}

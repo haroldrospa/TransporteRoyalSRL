@@ -40,6 +40,7 @@ const loadRelacionProgress = (): Record<string, string[]> => {
 
 const CargarCamiones = () => {
   const { user } = useAuth();
+  const [selectedLaboratorio, setSelectedLaboratorio] = useState<string>('');
   const [selectedRelacion, setSelectedRelacion] = useState<string>('');
   const [relacionCantidad, setRelacionCantidad] = useState<string>('');
   const [relacionScannedConduces, setRelacionScannedConduces] = useState<Record<string, string[]>>(
@@ -195,20 +196,25 @@ const CargarCamiones = () => {
   const displayUnassigned = lastScannedInfo?.unassigned || false;
   const duplicateEncomendado = lastScannedInfo?.duplicate ? lastScannedInfo.encomendado : undefined;
   
+  const normalizedLab = selectedLaboratorio.trim();
   const normalizedRelacion = selectedRelacion.trim();
+  const relacionProgressKey =
+    normalizedLab && normalizedRelacion
+      ? `${normalizedLab}::${normalizedRelacion}`
+      : normalizedRelacion;
   const parsedCantidad = parseInt(relacionCantidad, 10);
   const validCantidad = !isNaN(parsedCantidad) && parsedCantidad > 0 ? parsedCantidad : 0;
-  const scannedConducesForCurrentRelacion = normalizedRelacion
-    ? (relacionScannedConduces[normalizedRelacion] || [])
+  const scannedConducesForCurrentRelacion = relacionProgressKey
+    ? (relacionScannedConduces[relacionProgressKey] || [])
     : [];
   const scannedCountForRelacion = scannedConducesForCurrentRelacion.length;
 
-  // Scan handlers with selected relation and quantity enforcement
+  // Scan handlers with selected laboratory, relation and quantity enforcement
   const handleScanConduce = async (encomendado: string, conduceNumber: string) => {
-    if (!normalizedRelacion || validCantidad <= 0) {
+    if (!normalizedLab || !normalizedRelacion || validCantidad <= 0) {
       toast({
         title: 'Datos de relación requeridos',
-        description: 'Ingresa el número de relación y la cantidad de conduces antes de escanear.',
+        description: 'Selecciona el laboratorio e ingresa el número de relación y la cantidad de conduces antes de escanear.',
         variant: 'destructive',
       });
       setCurrentScanValue('');
@@ -217,7 +223,7 @@ const CargarCamiones = () => {
 
     if (scannedCountForRelacion >= validCantidad) {
       toast({
-        title: `Relación ${normalizedRelacion} completada`,
+        title: `Relación ${normalizedRelacion} (${normalizedLab}) completada`,
         description: `Ya se escanearon ${scannedCountForRelacion} de ${validCantidad} conduces. Ingresa una nueva relación y cantidad.`,
       });
       setSelectedRelacion('');
@@ -226,14 +232,20 @@ const CargarCamiones = () => {
       return;
     }
 
-    const scannedOk = await scanConduce(encomendado, conduceNumber, normalizedRelacion, validCantidad);
+    const scannedOk = await scanConduce(
+      encomendado,
+      conduceNumber,
+      normalizedRelacion,
+      validCantidad,
+      normalizedLab
+    );
     if (scannedOk) {
-      const currentList = relacionScannedConduces[normalizedRelacion] || [];
+      const currentList = relacionScannedConduces[relacionProgressKey] || [];
       if (!currentList.includes(conduceNumber)) {
         const nextList = [...currentList, conduceNumber];
         setRelacionScannedConduces((prev) => ({
           ...prev,
-          [normalizedRelacion]: nextList,
+          [relacionProgressKey]: nextList,
         }));
 
         // Una vez se alcanza la cantidad esperada, limpiar relación y cantidad para exigir nueva relación
@@ -241,13 +253,14 @@ const CargarCamiones = () => {
           setLastRelacionNotice({
             tipo: 'completa',
             relacion: normalizedRelacion,
+            laboratorio: normalizedLab,
             escaneados: nextList.length,
             cantidad: validCantidad,
           });
           setSelectedRelacion('');
           setRelacionCantidad('');
           toast({
-            title: `¡Relación ${normalizedRelacion} completada! (${nextList.length}/${validCantidad})`,
+            title: `¡Relación ${normalizedRelacion} (${normalizedLab}) completada! (${nextList.length}/${validCantidad})`,
             description: 'Ingresa el nuevo número de relación y la cantidad de conduces para seguir escaneando.',
           });
         }
@@ -257,7 +270,7 @@ const CargarCamiones = () => {
   };
 
   const handleConfirmIncompleteRelacion = async (missingConduces: string[], nota: string) => {
-    if (!normalizedRelacion || validCantidad <= 0) return;
+    if (!normalizedLab || !normalizedRelacion || validCantidad <= 0) return;
 
     try {
       // Infer fechaCarga from one of the scanned conduces in this relation (if available)
@@ -268,6 +281,7 @@ const CargarCamiones = () => {
 
       await markRelacionIncompleta({
         relacionNombre: normalizedRelacion,
+        laboratorio: normalizedLab,
         expectedTotal: validCantidad,
         scannedConduces: scannedConducesForCurrentRelacion,
         missingConduces,
@@ -279,20 +293,21 @@ const CargarCamiones = () => {
       setLastRelacionNotice({
         tipo: 'incompleta',
         relacion: normalizedRelacion,
+        laboratorio: normalizedLab,
         escaneados: scannedCountForRelacion,
         cantidad: validCantidad,
         faltantes: missingConduces,
       });
 
       toast({
-        title: `Relación ${normalizedRelacion} marcada como incompleta`,
+        title: `Relación ${normalizedRelacion} (${normalizedLab}) marcada como incompleta`,
         description:
           missingConduces.length > 0
             ? `Faltante registrado en Control de Conduces: ${missingConduces.join(', ')}. Ingresa una nueva relación para continuar.`
             : `Registrada como incompleta (${scannedCountForRelacion}/${validCantidad}) en Control de Conduces.`,
       });
 
-      // Reset fields so operator must enter new relation and quantity
+      // Reset fields so operator must enter new relation and quantity (keeping selected lab for convenience)
       setSelectedRelacion('');
       setRelacionCantidad('');
       setCurrentScanValue('');
@@ -429,6 +444,11 @@ const CargarCamiones = () => {
           onExportShipments={exportToExcel}
           loadVerifiedShipments={loadVerifiedShipments}
           isProcessing={isProcessing}
+          selectedLaboratorio={selectedLaboratorio}
+          onLaboratorioChange={(val) => {
+            setSelectedLaboratorio(val);
+            if (val.trim()) setLastRelacionNotice(null);
+          }}
           selectedRelacion={selectedRelacion}
           onRelacionChange={(val) => {
             setSelectedRelacion(val);

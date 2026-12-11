@@ -25,6 +25,8 @@ import {
   PendingPhotoConduce,
   buildConduceFromMatch,
 } from '@/components/crear-conduces/AutoPhotoConduceUploader';
+import { inferZonaFromLocation } from '@/utils/conduceFileExtractor';
+import { matchClienteFromExtracted } from '@/utils/conducePhotoExtractor';
 
 const LABORATORIOS = ['Fersuaz', 'Taapharmaceutica', 'Innovacion Quimica', 'Krishpar Care Dominicana', 'LAM'];
 
@@ -79,6 +81,7 @@ export const CrearConduces: React.FC = () => {
   const [newClientSocial, setNewClientSocial] = useState('');
   const [newClientCity, setNewClientCity] = useState('');
   const [newClientAddress, setNewClientAddress] = useState('');
+  const [newClientPhone, setNewClientPhone] = useState('');
   const [newClientZone, setNewClientZone] = useState<'Norte' | 'Sur' | 'Este'>('Norte');
   const [isCreatingClient, setIsCreatingClient] = useState(false);
 
@@ -170,16 +173,18 @@ export const CrearConduces: React.FC = () => {
     }
   };
 
-  // Helper to compute the next sequential numeric client number (e.g. 200336 -> 200337)
+  // Helper to compute the next sequential numeric client number starting from 20500
   const getNextClientNumber = useCallback((): string => {
-    let maxNum = 200336; // Baseline starting number
-    const checkNumber = (raw?: string | number | null) => {
+    const START_NUMBER = 20500;
+    const usedNumbers = new Set<number>();
+
+    const registerNumber = (raw?: string | number | null) => {
       if (raw === null || raw === undefined) return;
       const clean = String(raw).trim();
-      if (/^\d+$/.test(clean)) {
+      if (/^\d{1,7}$/.test(clean)) {
         const val = parseInt(clean, 10);
-        if (!isNaN(val) && val > maxNum) {
-          maxNum = val;
+        if (!isNaN(val) && val >= START_NUMBER) {
+          usedNumbers.add(val);
         }
       }
     };
@@ -187,8 +192,8 @@ export const CrearConduces: React.FC = () => {
     if (Array.isArray(clientes)) {
       clientes.forEach(c => {
         if (c) {
-          checkNumber(c.numeroCliente);
-          checkNumber(c.rnc);
+          registerNumber(c.numeroCliente);
+          registerNumber(c.rnc);
         }
       });
     }
@@ -196,12 +201,17 @@ export const CrearConduces: React.FC = () => {
     if (Array.isArray(conducesCreados)) {
       conducesCreados.forEach(c => {
         if (c) {
-          checkNumber(c.numeroCliente);
+          registerNumber(c.numeroCliente);
         }
       });
     }
 
-    return String(maxNum + 1);
+    let candidate = START_NUMBER;
+    while (usedNumbers.has(candidate)) {
+      candidate++;
+    }
+
+    return String(candidate);
   }, [clientes, conducesCreados]);
 
   // Create Client Handler
@@ -264,7 +274,7 @@ export const CrearConduces: React.FC = () => {
         zona: newClientZone,
         encomendado: '',
         ruta: '0', // Ruta por defecto en 0
-        contacto: ''
+        contacto: newClientPhone.trim()
       };
 
       const { data, error } = await supabase
@@ -279,9 +289,10 @@ export const CrearConduces: React.FC = () => {
         const createdClient = mapDbClienteToCliente(data);
 
         // Update local list
-        setClientes(prev => [createdClient, ...prev]);
+        const updatedClientesList = [createdClient, ...clientes];
+        setClientes(updatedClientesList);
 
-        // Si se creó desde una foto pendiente, intentar agregar ese conduce automáticamente
+        // Si se creó desde un pendiente (foto o archivo Excel/CSV), intentar agregar ese conduce automáticamente
         const pendingPhoto = activePendingForClientCreate;
         if (pendingPhoto) {
           const numConduce = (
@@ -301,7 +312,16 @@ export const CrearConduces: React.FC = () => {
               defaultFechaCarga: fechaCarga,
             });
             setConducesCreados(prev => [autoConduce, ...prev]);
-            setPendingPhotoItems(prev => prev.filter(p => p.id !== pendingPhoto.id));
+            // Remover este pendiente y refrescar candidatos para cualquier otro pendiente del mismo cliente
+            setPendingPhotoItems(prev =>
+              prev
+                .filter(p => p.id !== pendingPhoto.id)
+                .map(p =>
+                  p.reason === 'client_not_found'
+                    ? { ...p, match: matchClienteFromExtracted(p.extracted, updatedClientesList) }
+                    : p
+                )
+            );
             toast({
               title: "Cliente creado y conduce agregado",
               description: `Se registró "${createdClient.razonSocial}" y se agregó el conduce ${autoConduce.numeroConduce} al listado.`,
@@ -337,6 +357,7 @@ export const CrearConduces: React.FC = () => {
         setNewClientSocial('');
         setNewClientCity('');
         setNewClientAddress('');
+        setNewClientPhone('');
         setNewClientZone('Norte');
         setIsCreateClientOpen(false);
       }
@@ -492,18 +513,21 @@ export const CrearConduces: React.FC = () => {
     [lockedLab]
   );
 
-  // Open Create Client modal pre-filled from a pending photo item
+  // Open Create Client modal pre-filled from a pending photo or spreadsheet item
   const handleRequestCreateClientFromPhoto = useCallback(
     (pending: PendingPhotoConduce) => {
       const nextNum = getNextClientNumber();
+      const cityVal = (pending.extracted.ciudad || '').toUpperCase();
       setNewClientCode(nextNum);
       setNewClientSocial(pending.extracted.establecimiento || pending.extracted.cliente || '');
-      setNewClientCity((pending.extracted.ciudad || '').toUpperCase());
+      setNewClientCity(cityVal);
       setNewClientAddress(pending.extracted.direccion || '');
+      setNewClientPhone(pending.extracted.telefono || '');
+      setNewClientZone(inferZonaFromLocation(cityVal, clientes));
       setActivePendingForClientCreate(pending);
       setIsCreateClientOpen(true);
     },
-    [getNextClientNumber]
+    [clientes, getNextClientNumber]
   );
 
   // Handle adding a conduce to the list
@@ -588,7 +612,7 @@ export const CrearConduces: React.FC = () => {
       ubicacion: cleanedAddress,
       cantidadBultos: bultosNum,
       laboratorio: selectedLab,
-      region: selectedClient.zona === 'Sur' ? 'Sur' : 'Norte',
+      region: selectedClient.zona === 'Sur' ? 'Sur' : selectedClient.zona === 'Este' ? 'Este' : 'Norte',
       estado: 'Pendiente',
       fechaCarga: fechaCarga,
       fechaEntrega: fechaCarga, // Placeholder delivery date, equal to load date
@@ -900,8 +924,8 @@ export const CrearConduces: React.FC = () => {
               <h1 className="text-2xl font-bold tracking-tight">Crear Archivo de Conduces</h1>
               <p className="text-sm text-muted-foreground">
                 {lockedLab
-                  ? `Crea conduces manualmente o subiendo fotos para el lote de carga de ${lockedLab}.`
-                  : 'Crea conduces manualmente o subiendo fotos para el lote de carga del laboratorio.'}
+                  ? `Crea conduces manualmente, subiendo fotos o importando un archivo Excel/CSV para el lote de carga de ${lockedLab}.`
+                  : 'Crea conduces manualmente, subiendo fotos o importando un archivo Excel/CSV para el lote de carga del laboratorio.'}
               </p>
             </div>
           </div>
@@ -972,6 +996,11 @@ export const CrearConduces: React.FC = () => {
                           const nextNum = getNextClientNumber();
                           setNewClientCode(nextNum);
                           setNewClientSocial(searchQuery);
+                          setNewClientCity('');
+                          setNewClientAddress('');
+                          setNewClientPhone('');
+                          setNewClientZone('Norte');
+                          setActivePendingForClientCreate(null);
                           setIsCreateClientOpen(true);
                         }}
                         className="text-xs text-royal-blue hover:text-royal-blue/80 font-bold flex items-center gap-0.5 bg-transparent border-none cursor-pointer"
@@ -1025,7 +1054,14 @@ export const CrearConduces: React.FC = () => {
                           size="sm"
                           className="bg-royal-blue text-white w-full text-xs font-bold"
                           onClick={() => {
+                            const nextNum = getNextClientNumber();
+                            setNewClientCode(nextNum);
                             setNewClientSocial(searchQuery);
+                            setNewClientCity('');
+                            setNewClientAddress('');
+                            setNewClientPhone('');
+                            setNewClientZone('Norte');
+                            setActivePendingForClientCreate(null);
                             setIsCreateClientOpen(true);
                             setShowDropdown(false);
                           }}
@@ -1319,7 +1355,7 @@ export const CrearConduces: React.FC = () => {
                   <Label htmlFor="new-client-code" className="text-xs font-semibold">Número de Cliente</Label>
                   <Input 
                     id="new-client-code" 
-                    placeholder="Ej: 200337" 
+                    placeholder="Ej: 20500" 
                     value={newClientCode}
                     onChange={(e) => setNewClientCode(e.target.value)}
                     required
@@ -1354,15 +1390,26 @@ export const CrearConduces: React.FC = () => {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="new-client-city" className="text-xs font-semibold">Ciudad</Label>
-                <Input 
-                  id="new-client-city" 
-                  placeholder="Ej: LA VEGA" 
-                  value={newClientCity}
-                  onChange={(e) => setNewClientCity(e.target.value)}
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="new-client-city" className="text-xs font-semibold">Ciudad / Provincia</Label>
+                  <Input 
+                    id="new-client-city" 
+                    placeholder="Ej: LA VEGA" 
+                    value={newClientCity}
+                    onChange={(e) => setNewClientCity(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="new-client-phone" className="text-xs font-semibold">Teléfono <span className="text-[10px] text-muted-foreground">(Opcional)</span></Label>
+                  <Input 
+                    id="new-client-phone" 
+                    placeholder="Ej: 809-555-1234" 
+                    value={newClientPhone}
+                    onChange={(e) => setNewClientPhone(e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="space-y-1.5">

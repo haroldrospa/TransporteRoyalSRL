@@ -24,6 +24,8 @@ interface CargarCamionesScanningSectionProps {
   setScanValue: (val: string) => void;
   setScanType: (type: 'conduce' | 'bulto') => void;
   isProcessing: boolean;
+  selectedLaboratorio: string;
+  onLaboratorioChange: (laboratorio: string) => void;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
   relacionCantidad: string;
@@ -54,6 +56,8 @@ const CargarCamionesScanningSection = ({
   setScanValue,
   setScanType,
   isProcessing,
+  selectedLaboratorio,
+  onLaboratorioChange,
   selectedRelacion,
   onRelacionChange,
   relacionCantidad,
@@ -75,6 +79,8 @@ const CargarCamionesScanningSection = ({
         onNotFound={onNotFound}
         onUpdateScanValue={onUpdateScanValue}
         isProcessing={isProcessing}
+        selectedLaboratorio={selectedLaboratorio}
+        onLaboratorioChange={onLaboratorioChange}
         selectedRelacion={selectedRelacion}
         onRelacionChange={onRelacionChange}
         relacionCantidad={relacionCantidad}

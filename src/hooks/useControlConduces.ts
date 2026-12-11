@@ -4,9 +4,26 @@ import { toast } from 'sonner';
 import { User } from '@/contexts/AuthContext';
 import { Region } from '@/types/conduces';
 
+export function normalizeLaboratorioName(raw?: string | null): string {
+  const clean = (raw || '').trim();
+  if (!clean) return 'Sin laboratorio';
+  const lower = clean
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (lower === 'lam') return 'LAM';
+  if (lower.includes('fersuaz')) return 'Fersuaz';
+  if (lower.includes('taapharm') || lower.includes('taa pharm')) return 'Taapharmaceutica';
+  if (lower.includes('innovacion')) return 'Innovacion Quimica';
+  if (lower.includes('krishpar')) return 'Krishpar Care Dominicana';
+  return clean;
+}
+
 export interface RelacionConducesData {
   id: string;
+  relacionFechaId?: string;
   fecha: string;
+  laboratorio: string;
   relacion: {
     id: string;
     nombre: string;
@@ -45,7 +62,7 @@ interface ScanResult {
   errorMessage?: string;
 }
 
-const CACHE_STORAGE_KEY = 'control_conduces_relaciones_cache_v2';
+const CACHE_STORAGE_KEY = 'control_conduces_relaciones_cache_v3';
 const PAGE_SIZE = 1000;
 const CONCURRENCY_LIMIT = 6;
 
@@ -127,7 +144,7 @@ function buildGroupedRelaciones(
   allConduces: any[],
   relacionesMap: Map<string, { id: string; nombre: string; descripcion?: string }>,
   verifiedShipments: any[],
-  enviadoLabMap: Map<string, { enviado: boolean; fecha?: string; totalConduces?: number }>,
+  enviadoLabMap: Map<string, { id?: string; enviado: boolean; fecha?: string; totalConduces?: number }>,
   incompleteByFechaRelacion: Map<string, IncompleteInfo>,
   incompleteByRelacion: Map<string, { fechaCarga: string; info: IncompleteInfo }[]>
 ): Record<string, RelacionConducesData[]> {
@@ -147,6 +164,7 @@ function buildGroupedRelaciones(
     string,
     {
       relacion: { id: string; nombre: string; descripcion?: string };
+      laboratorio: string;
       conduces: string[];
       conducesRecibidos: string[];
       conducesNoRecibidos: string[];
@@ -167,12 +185,14 @@ function buildGroupedRelaciones(
     };
 
     const fechaCargaParsed = parseFecha(conduce.fecha_carga);
-    const key = `${fechaCargaParsed}-${relacionInfo.id}`;
+    const laboratorio = normalizeLaboratorioName(conduce.laboratorio);
+    const key = `${fechaCargaParsed}-${laboratorio}-${relacionInfo.id}`;
 
     let rel = relacionesAgrupadas.get(key);
     if (!rel) {
       rel = {
         relacion: relacionInfo,
+        laboratorio,
         conduces: [],
         conducesRecibidos: [],
         conducesNoRecibidos: [],
@@ -193,7 +213,9 @@ function buildGroupedRelaciones(
   }
 
   const grouped: Record<string, RelacionConducesData[]> = {};
-  const existingFechaRelKeys = new Set<string>(relacionesAgrupadas.keys());
+  const existingFechaRelKeys = new Set<string>(
+    Array.from(relacionesAgrupadas.values()).map((r) => `${r.fechaCarga}-${r.relacion.id}`)
+  );
 
   relacionesAgrupadas.forEach((rel, key) => {
     const fechaCarga = rel.fechaCarga;
@@ -224,7 +246,9 @@ function buildGroupedRelaciones(
 
     grouped[fechaCarga].push({
       id: key,
+      relacionFechaId: enviadoStatus?.id,
       fecha: fechaCarga,
+      laboratorio: rel.laboratorio,
       relacion: {
         id: rel.relacion.id,
         nombre: rel.relacion.nombre,
@@ -296,7 +320,7 @@ export function useControlConduces(user: User | null) {
           .select('id, relacion_id, fecha_carga, total_conduces, enviado_laboratorio, fecha_envio_laboratorio'),
         supabase
           .from('conduces')
-          .select('numero_conduce, fecha_carga, relacion, region', { count: 'exact' })
+          .select('numero_conduce, fecha_carga, relacion, region, laboratorio', { count: 'exact' })
           .not('relacion', 'is', null)
           .neq('relacion', '')
           .order('created_at', { ascending: false })
@@ -334,10 +358,11 @@ export function useControlConduces(user: User | null) {
         ]) || []
       );
 
-      const enviadoLabMap = new Map<string, { enviado: boolean; fecha?: string; totalConduces?: number }>();
+      const enviadoLabMap = new Map<string, { id?: string; enviado: boolean; fecha?: string; totalConduces?: number }>();
       relacionFechasRes.data?.forEach((rf: any) => {
         const key = `${rf.fecha_carga}-${rf.relacion_id}`;
         enviadoLabMap.set(key, {
+          id: rf.id,
           enviado: rf.enviado_laboratorio || false,
           fecha: rf.fecha_envio_laboratorio,
           totalConduces: rf.total_conduces || undefined,
@@ -427,7 +452,7 @@ export function useControlConduces(user: User | null) {
           remainingConducesTasks.push(async () => {
             const { data, error } = await supabase
               .from('conduces')
-              .select('numero_conduce, fecha_carga, relacion, region')
+              .select('numero_conduce, fecha_carga, relacion, region, laboratorio')
               .not('relacion', 'is', null)
               .neq('relacion', '')
               .order('created_at', { ascending: false })
@@ -503,7 +528,7 @@ export function useControlConduces(user: User | null) {
       const [conduceResult, naveResult] = await Promise.all([
         supabase
           .from('conduces')
-          .select('numero_conduce, relacion, fecha_carga, encomendado, region')
+          .select('numero_conduce, relacion, fecha_carga, encomendado, region, laboratorio')
           .eq('numero_conduce', conduceNumber)
           .maybeSingle(),
         supabase
@@ -566,8 +591,13 @@ export function useControlConduces(user: User | null) {
         const fechaCarga = parseFecha(conduceData.fecha_carga);
 
         if (newState[fechaCarga]) {
+          const scannedLab = normalizeLaboratorioName(conduceData.laboratorio);
           newState[fechaCarga] = newState[fechaCarga].map((relacion) => {
-            if (relacion.relacion.nombre === conduceData.relacion) {
+            const sameRelacion = relacion.relacion.nombre === conduceData.relacion;
+            const sameLab =
+              !relacion.laboratorio ||
+              normalizeLaboratorioName(relacion.laboratorio) === scannedLab;
+            if (sameRelacion && sameLab) {
               const nuevosRecibidos = relacion.conducesRecibidosNave + 1;
               const nuevosPendientes = Math.max(0, relacion.conducesPendientesNave - 1);
               return {

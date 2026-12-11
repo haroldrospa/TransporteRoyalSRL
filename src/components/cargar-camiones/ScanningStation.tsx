@@ -14,6 +14,8 @@ interface ScanningStationProps {
   onNotFound: (scanValue: string, scanType: 'conduce' | 'bulto') => void;
   onUpdateScanValue: (value: string, type: 'conduce' | 'bulto') => void;
   isProcessing: boolean;
+  selectedLaboratorio: string;
+  onLaboratorioChange: (laboratorio: string) => void;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
   relacionCantidad: string;
@@ -34,6 +36,8 @@ const ScanningStation = ({
   onNotFound,
   onUpdateScanValue,
   isProcessing,
+  selectedLaboratorio,
+  onLaboratorioChange,
   selectedRelacion,
   onRelacionChange,
   relacionCantidad,
@@ -64,17 +68,20 @@ const ScanningStation = ({
     onNotFound,
     onUpdateScanValue,
     isProcessing,
+    selectedLaboratorio,
     selectedRelacion,
     relacionCantidad: validCantidad,
     scannedCountForRelacion,
   });
 
-  const isRelacionConfigured = Boolean(selectedRelacion.trim() && validCantidad > 0);
+  const isRelacionConfigured = Boolean(
+    selectedLaboratorio.trim() && selectedRelacion.trim() && validCantidad > 0
+  );
   const isRelacionCompleted = isRelacionConfigured && scannedCountForRelacion >= validCantidad;
   const isScanDisabled = scanType === 'conduce' && (!isRelacionConfigured || isRelacionCompleted);
 
   const disabledMessage = !isRelacionConfigured
-    ? 'Ingresa número de relación y cantidad para escanear'
+    ? 'Selecciona laboratorio, número de relación y cantidad para escanear'
     : `Relación ${selectedRelacion.trim()} completada (${scannedCountForRelacion}/${validCantidad})`;
 
   return (
@@ -86,6 +93,8 @@ const ScanningStation = ({
       {scanType === 'conduce' && (
         <div className="mx-[15px]">
           <RelacionSelector
+            selectedLaboratorio={selectedLaboratorio}
+            onLaboratorioChange={onLaboratorioChange}
             selectedRelacion={selectedRelacion}
             onRelacionChange={onRelacionChange}
             relacionCantidad={relacionCantidad}

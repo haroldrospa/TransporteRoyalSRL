@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CheckCircle2, Clock, Package, TrendingUp, AlertCircle, AlertTriangle, Send, Loader2 } from 'lucide-react';
+import { CheckCircle2, Clock, Package, TrendingUp, AlertCircle, AlertTriangle, Send, Loader2, FlaskConical } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -65,13 +65,19 @@ const ControlConducesRelacionesGrid = ({
     setSendingToLab(relacion.id);
     
     try {
-      const { error } = await supabase
-        .from('relacion_conduces_fechas')
-        .update({
-          enviado_laboratorio: true,
-          fecha_envio_laboratorio: new Date().toISOString()
-        })
-        .eq('id', relacion.id);
+      const updatePayload = {
+        enviado_laboratorio: true,
+        fecha_envio_laboratorio: new Date().toISOString(),
+      };
+      const query = relacion.relacionFechaId
+        ? supabase.from('relacion_conduces_fechas').update(updatePayload).eq('id', relacion.relacionFechaId)
+        : supabase
+            .from('relacion_conduces_fechas')
+            .update(updatePayload)
+            .eq('relacion_id', relacion.relacion.id)
+            .eq('fecha_carga', relacion.fecha);
+
+      const { error } = await query;
 
       if (error) throw error;
 
@@ -143,8 +149,34 @@ const ControlConducesRelacionesGrid = ({
           ? relacionesPorFecha[fecha]
           : [];
 
+        // Agrupar relaciones del día por laboratorio
+        const gruposPorLabMap = new Map<string, RelacionConducesData[]>();
+        relacionesDelDia.forEach((rel) => {
+          const labName = rel.laboratorio || 'Sin laboratorio';
+          const list = gruposPorLabMap.get(labName) || [];
+          list.push(rel);
+          gruposPorLabMap.set(labName, list);
+        });
+        const LAB_PRIORITY = [
+          'LAM',
+          'Fersuaz',
+          'Taapharmaceutica',
+          'Innovacion Quimica',
+          'Krishpar Care Dominicana',
+        ];
+        const gruposPorLab = Array.from(gruposPorLabMap.entries()).sort(([labA], [labB]) => {
+          const idxA = LAB_PRIORITY.indexOf(labA);
+          const idxB = LAB_PRIORITY.indexOf(labB);
+          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+          if (idxA !== -1) return -1;
+          if (idxB !== -1) return 1;
+          if (labA === 'Sin laboratorio') return 1;
+          if (labB === 'Sin laboratorio') return -1;
+          return labA.localeCompare(labB);
+        });
+
         return (
-        <div key={fecha || 'sin-fecha'} className="space-y-4">
+        <div key={fecha || 'sin-fecha'} className="space-y-6">
           {!hideDateHeading && (
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-bold text-primary capitalize">
@@ -156,8 +188,41 @@ const ControlConducesRelacionesGrid = ({
             </div>
           )}
 
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {relacionesDelDia.map(relacion => {
+          {gruposPorLab.map(([labName, relacionesDelLab]) => {
+            const labTotal = relacionesDelLab.reduce((s, r) => s + (r.totalConduces || 0), 0);
+            const labRecibidos = relacionesDelLab.reduce((s, r) => s + (r.conducesRecibidosNave || 0), 0);
+            const labPendientes = relacionesDelLab.reduce((s, r) => s + (r.conducesPendientesNave || 0), 0);
+
+            return (
+              <div key={`${fecha}-${labName}`} className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-2">
+                  <div className="flex items-center gap-2">
+                    <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
+                      <FlaskConical className="h-4 w-4" />
+                    </div>
+                    <h3 className="text-sm font-bold text-primary tracking-wide uppercase">
+                      {labName}
+                    </h3>
+                    <Badge variant="outline" className="text-[11px] bg-background">
+                      {relacionesDelLab.length}{' '}
+                      {relacionesDelLab.length === 1 ? 'relación' : 'relaciones'}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="secondary" className="text-[11px]">
+                      Total: {labTotal}
+                    </Badge>
+                    <Badge className="bg-green-100 text-green-700 hover:bg-green-100 text-[11px]">
+                      Recibidos: {labRecibidos}
+                    </Badge>
+                    <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100 text-[11px]">
+                      Pendientes: {labPendientes}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                  {relacionesDelLab.map(relacion => {
               const totalFaltantes = relacion.conducesPendientesNave + relacion.conducesNoRecibidos;
               const isSending = sendingToLab === relacion.id;
               
@@ -179,7 +244,14 @@ const ControlConducesRelacionesGrid = ({
                 >
                   <CardHeader className="pb-3">
                     <div className="flex items-start justify-between">
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-0">
+                        <Badge
+                          variant="outline"
+                          className="mb-1.5 text-[10px] font-semibold border-primary/30 bg-primary/5 text-primary gap-1"
+                        >
+                          <FlaskConical className="h-2.5 w-2.5" />
+                          {relacion.laboratorio || 'Sin laboratorio'}
+                        </Badge>
                         <CardTitle className="text-lg">
                           Relación {relacion.relacion.nombre}
                         </CardTitle>
@@ -345,7 +417,10 @@ const ControlConducesRelacionesGrid = ({
                 </Card>
               );
             })}
-          </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
         );
       })}

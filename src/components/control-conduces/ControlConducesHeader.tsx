@@ -1,6 +1,7 @@
-import { RefreshCw, ClipboardCheck, Volume2, VolumeX, Settings, Trash2 } from 'lucide-react';
+import { RefreshCw, ClipboardCheck, Volume2, VolumeX, Settings, Trash2, FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
 import {
   Popover,
@@ -25,11 +26,19 @@ import { Region } from '@/types/conduces';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
+export interface AvailableLabItem {
+  laboratorio: string;
+  count: number;
+}
+
 interface ControlConducesHeaderProps {
   isRefreshing: boolean;
   onRefresh: () => void;
   regionActual: Region | string;
   onRegionChange: (region: any) => void;
+  laboratorioActual: string;
+  onLaboratorioChange: (laboratorio: string) => void;
+  availableLabs: AvailableLabItem[];
   voiceEnabled: boolean;
   voiceSpeed: number;
   onToggleVoice: () => void;
@@ -44,6 +53,9 @@ const ControlConducesHeader = ({
   onRefresh, 
   regionActual, 
   onRegionChange,
+  laboratorioActual,
+  onLaboratorioChange,
+  availableLabs,
   voiceEnabled,
   voiceSpeed,
   onToggleVoice,
@@ -198,6 +210,54 @@ const ControlConducesHeader = ({
           onDateRangeChange={onDateRangeChange}
           availableDates={availableDates}
         />
+      </div>
+
+      {/* Filtro por Laboratorio */}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mr-1">
+          <FlaskConical className="h-3.5 w-3.5 text-primary" />
+          Laboratorio:
+        </span>
+        <button
+          type="button"
+          onClick={() => onLaboratorioChange('Todos')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all border cursor-pointer ${
+            laboratorioActual === 'Todos'
+              ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+              : 'bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/50'
+          }`}
+        >
+          Todos
+          <Badge
+            variant={laboratorioActual === 'Todos' ? 'secondary' : 'outline'}
+            className="h-4 px-1.5 text-[10px] font-bold"
+          >
+            {availableLabs.reduce((acc, item) => acc + item.count, 0)}
+          </Badge>
+        </button>
+        {availableLabs.map((item) => {
+          const isActive = laboratorioActual === item.laboratorio;
+          return (
+            <button
+              key={item.laboratorio}
+              type="button"
+              onClick={() => onLaboratorioChange(item.laboratorio)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all border cursor-pointer ${
+                isActive
+                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                  : 'bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/50'
+              }`}
+            >
+              {item.laboratorio}
+              <Badge
+                variant={isActive ? 'secondary' : 'outline'}
+                className="h-4 px-1.5 text-[10px] font-bold"
+              >
+                {item.count}
+              </Badge>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

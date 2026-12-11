@@ -2,17 +2,35 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle2, Lock, RotateCcw, Hash, PackageCheck, AlertTriangle } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { CheckCircle2, Lock, RotateCcw, Hash, PackageCheck, AlertTriangle, FlaskConical } from 'lucide-react';
+
+export const LABORATORIOS_RELACION = [
+  'LAM',
+  'Fersuaz',
+  'Taapharmaceutica',
+  'Innovacion Quimica',
+  'Krishpar Care Dominicana',
+] as const;
 
 export interface LastRelacionNotice {
   tipo: 'completa' | 'incompleta';
   relacion: string;
+  laboratorio?: string;
   escaneados: number;
   cantidad: number;
   faltantes?: string[];
 }
 
 interface RelacionSelectorProps {
+  selectedLaboratorio: string;
+  onLaboratorioChange: (laboratorio: string) => void;
   selectedRelacion: string;
   onRelacionChange: (relacion: string) => void;
   relacionCantidad: string;
@@ -26,6 +44,8 @@ interface RelacionSelectorProps {
 }
 
 const RelacionSelector = ({
+  selectedLaboratorio,
+  onLaboratorioChange,
   selectedRelacion,
   onRelacionChange,
   relacionCantidad,
@@ -37,10 +57,11 @@ const RelacionSelector = ({
   onReadyToScan,
   disabled = false,
 }: RelacionSelectorProps) => {
+  const trimmedLab = selectedLaboratorio.trim();
   const trimmedRelacion = selectedRelacion.trim();
   const parsedCantidad = parseInt(relacionCantidad, 10);
   const hasValidCantidad = !isNaN(parsedCantidad) && parsedCantidad > 0;
-  const isConfigured = Boolean(trimmedRelacion && hasValidCantidad);
+  const isConfigured = Boolean(trimmedLab && trimmedRelacion && hasValidCantidad);
   const isCompleted = isConfigured && scannedCountForRelacion >= parsedCantidad;
   const remaining = isConfigured ? Math.max(0, parsedCantidad - scannedCountForRelacion) : 0;
   const progressPercent = isConfigured
@@ -81,11 +102,19 @@ const RelacionSelector = ({
           <div>
             {lastNotice.tipo === 'completa' ? (
               <span>
-                <strong>Relación {lastNotice.relacion} completada</strong> ({lastNotice.escaneados}/{lastNotice.cantidad}). Ingresa un nuevo número de relación y cantidad para continuar.
+                <strong>
+                  Relación {lastNotice.relacion}
+                  {lastNotice.laboratorio ? ` (${lastNotice.laboratorio})` : ''} completada
+                </strong>{' '}
+                ({lastNotice.escaneados}/{lastNotice.cantidad}). Ingresa un nuevo número de relación y cantidad para continuar.
               </span>
             ) : (
               <span>
-                <strong>Relación {lastNotice.relacion} marcada como incompleta</strong> ({lastNotice.escaneados}/{lastNotice.cantidad}
+                <strong>
+                  Relación {lastNotice.relacion}
+                  {lastNotice.laboratorio ? ` (${lastNotice.laboratorio})` : ''} marcada como incompleta
+                </strong>{' '}
+                ({lastNotice.escaneados}/{lastNotice.cantidad}
                 {lastNotice.faltantes && lastNotice.faltantes.length > 0
                   ? ` · Faltante: ${lastNotice.faltantes.join(', ')}`
                   : ''}
@@ -96,7 +125,30 @@ const RelacionSelector = ({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="relacion-laboratorio" className="text-sm font-medium flex items-center gap-1.5">
+            <FlaskConical className="h-3.5 w-3.5 text-royal-blue" />
+            Laboratorio
+          </Label>
+          <Select
+            value={selectedLaboratorio}
+            onValueChange={onLaboratorioChange}
+            disabled={disabled}
+          >
+            <SelectTrigger id="relacion-laboratorio" className="h-10 bg-background rounded-lg">
+              <SelectValue placeholder="Seleccionar laboratorio" />
+            </SelectTrigger>
+            <SelectContent>
+              {LABORATORIOS_RELACION.map((lab) => (
+                <SelectItem key={lab} value={lab}>
+                  {lab}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor="relacion-numero" className="text-sm font-medium flex items-center gap-1.5">
             <Hash className="h-3.5 w-3.5 text-royal-blue" />
@@ -141,7 +193,7 @@ const RelacionSelector = ({
         <div className="flex items-center gap-2 rounded-lg border border-amber-300/70 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
           <Lock className="h-4 w-4 shrink-0" />
           <span>
-            Ingresa el <strong>número de relación</strong> y la <strong>cantidad de conduces</strong> para habilitar el escaneo.
+            Selecciona el <strong>laboratorio</strong> e ingresa el <strong>número de relación</strong> y la <strong>cantidad de conduces</strong> para habilitar el escaneo.
           </span>
         </div>
       ) : isCompleted ? (
@@ -150,7 +202,7 @@ const RelacionSelector = ({
             <div className="flex items-center gap-2 text-sm font-semibold text-green-700 dark:text-green-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
-                Relación {trimmedRelacion} completada ({scannedCountForRelacion} / {parsedCantidad})
+                Relación {trimmedRelacion} ({trimmedLab}) completada ({scannedCountForRelacion} / {parsedCantidad})
               </span>
             </div>
             {onResetRelacion && (
@@ -171,6 +223,9 @@ const RelacionSelector = ({
         <div className="space-y-2.5 rounded-lg border border-blue-200/80 bg-blue-50/60 dark:bg-blue-950/20 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="border-royal-blue/40 bg-background text-royal-blue font-semibold">
+                {trimmedLab}
+              </Badge>
               <Badge variant="default" className="bg-royal-blue text-white">
                 Relación {trimmedRelacion}
               </Badge>
