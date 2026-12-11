@@ -3,6 +3,7 @@ import { Conduce } from '@/types/conduces';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { mapConduceToDbConduce, mapDbConduceToConduce } from '@/utils/mappers/conduceMappers';
+import { clearProgressiveCache } from './progressiveFetchConduces';
 
 export async function addConduce(conduce: Omit<Conduce, 'id'>): Promise<Conduce | null> {
   try {
@@ -46,6 +47,7 @@ export async function addConduce(conduce: Omit<Conduce, 'id'>): Promise<Conduce 
     if (error) throw error;
 
     if (data) {
+      clearProgressiveCache();
       // Convert the database response back to our TypeScript interface
       return mapDbConduceToConduce(data);
     }
@@ -102,6 +104,7 @@ export async function updateConduce(id: string, conduce: Partial<Conduce>): Prom
     }
 
     if (data) {
+      clearProgressiveCache();
       console.log("Update successful, received data:", data);
       // Convert the database response back to our TypeScript interface
       return {

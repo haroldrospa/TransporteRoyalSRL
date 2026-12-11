@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Camera,
   Upload,
@@ -49,6 +51,9 @@ interface AutoPhotoConduceUploaderProps {
   loadingClientes: boolean;
   selectedLab: string;
   lockedLab: string | null;
+  laboratorios?: string[];
+  isAdmin?: boolean;
+  onLabChange?: (lab: string) => void;
   defaultFechaCarga: string;
   existingConduceNumbers: Set<string>;
   onAutoAddConduce: (
@@ -138,6 +143,9 @@ export const AutoPhotoConduceUploader: React.FC<AutoPhotoConduceUploaderProps> =
   loadingClientes,
   selectedLab,
   lockedLab,
+  laboratorios = ['Fersuaz', 'Taapharmaceutica', 'Innovacion Quimica', 'Krishpar Care Dominicana', 'LAM'],
+  isAdmin = false,
+  onLabChange,
   defaultFechaCarga,
   existingConduceNumbers,
   onAutoAddConduce,
@@ -640,6 +648,36 @@ export const AutoPhotoConduceUploader: React.FC<AutoPhotoConduceUploaderProps> =
           <CardDescription className="text-xs">
             Sube fotos de conduces o un archivo Excel/CSV y se agregarán automáticamente al listado.
           </CardDescription>
+
+          {/* Laboratorio Destinatario Selector right inside Auto Uploader */}
+          {onLabChange && (
+            <div className="pt-2 space-y-1">
+              <Label htmlFor="auto-lab-select" className="text-[11px] font-semibold text-muted-foreground">
+                Laboratorio Destinatario
+              </Label>
+              <Select
+                value={selectedLab}
+                onValueChange={onLabChange}
+                disabled={!isAdmin || isProcessing}
+              >
+                <SelectTrigger
+                  id="auto-lab-select"
+                  className={`h-8 text-xs font-semibold bg-background ${
+                    !isAdmin ? 'opacity-80 cursor-not-allowed bg-muted' : ''
+                  }`}
+                >
+                  <SelectValue placeholder="Seleccione laboratorio" />
+                </SelectTrigger>
+                <SelectContent>
+                  {laboratorios.map((lab) => (
+                    <SelectItem key={lab} value={lab} className="text-xs">
+                      {lab}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {/* Mode Toggle: Fotos vs Excel / CSV */}
           <div className="grid grid-cols-2 gap-1.5 pt-2">

@@ -2,6 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { mapDbClienteToCliente } from '../dataMappers';
 import { Cliente } from '@/types/cliente';
 import { fetchClientes as mainFetchClientes } from '@/services/clienteService';
+import { clearProgressiveCache } from '@/services/conduces/progressiveFetchConduces';
 
 /**
  * Fetches all clients from the database
@@ -44,6 +45,7 @@ export const insertConduces = async (conduces: any[]) => {
       }
     }
     
+    clearProgressiveCache();
     return data;
   } catch (error) {
     console.error('Exception inserting conduces:', error);

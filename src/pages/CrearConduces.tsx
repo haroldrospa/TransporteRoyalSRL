@@ -27,6 +27,7 @@ import {
 } from '@/components/crear-conduces/AutoPhotoConduceUploader';
 import { inferZonaFromLocation } from '@/utils/conduceFileExtractor';
 import { matchClienteFromExtracted } from '@/utils/conducePhotoExtractor';
+import { clearProgressiveCache } from '@/services/conduces/progressiveFetchConduces';
 
 const LABORATORIOS = ['Fersuaz', 'Taapharmaceutica', 'Innovacion Quimica', 'Krishpar Care Dominicana', 'LAM'];
 
@@ -114,6 +115,20 @@ export const CrearConduces: React.FC = () => {
       setSelectedLab('Fersuaz');
     }
   }, [lockedLab, labParam]);
+
+  // Change laboratory and sync staged conduces from the previous lab
+  const handleLabChange = useCallback(
+    (nextLab: string) => {
+      setConducesCreados((prev) => {
+        if (prev.length === 0) return prev;
+        const allFromPreviousLab = prev.every((c) => !c.laboratorio || c.laboratorio === selectedLab);
+        if (!allFromPreviousLab) return prev;
+        return prev.map((c) => ({ ...c, laboratorio: nextLab }));
+      });
+      setSelectedLab(nextLab);
+    },
+    [selectedLab]
+  );
 
   // Check if string is a GPS coordinate format (e.g. "19.227348, -70.531705")
   const isCoordinate = (str: string): boolean => {
@@ -871,6 +886,8 @@ export const CrearConduces: React.FC = () => {
 
       if (error) throw error;
 
+      clearProgressiveCache();
+
       toast({
         title: "Carga enviada",
         description: `Se han registrado ${conducesCreados.length} conduces pendientes de aprobación por el administrador.`,
@@ -945,6 +962,9 @@ export const CrearConduces: React.FC = () => {
               loadingClientes={loadingClientes}
               selectedLab={selectedLab}
               lockedLab={lockedLab}
+              laboratorios={LABORATORIOS}
+              isAdmin={isAdmin}
+              onLabChange={handleLabChange}
               defaultFechaCarga={fechaCarga}
               existingConduceNumbers={existingConduceNumbers}
               onAutoAddConduce={handleAutoAddConduce}
@@ -969,7 +989,7 @@ export const CrearConduces: React.FC = () => {
                   {/* Lab Selector */}
                   <div className="space-y-1.5">
                     <Label htmlFor="lab-select" className="text-xs font-semibold">Laboratorio Destinatario</Label>
-                    <Select value={selectedLab} onValueChange={setSelectedLab} disabled={!isAdmin}>
+                    <Select value={selectedLab} onValueChange={handleLabChange} disabled={!isAdmin}>
                       <SelectTrigger id="lab-select" className={!isAdmin ? "opacity-80 cursor-not-allowed bg-muted" : ""}>
                         <SelectValue placeholder="Seleccione laboratorio" />
                       </SelectTrigger>
@@ -1263,7 +1283,16 @@ export const CrearConduces: React.FC = () => {
                             <TableCell className="text-muted-foreground font-semibold text-[10px] text-center">
                               {conducesCreados.length - index}
                             </TableCell>
-                            <TableCell className="font-bold">{item.numeroConduce}</TableCell>
+                            <TableCell className="font-bold">
+                              <div>
+                                <span>{item.numeroConduce}</span>
+                                {item.laboratorio && (
+                                  <span className="block text-[10px] font-medium text-royal-blue/80 dark:text-blue-300">
+                                    {item.laboratorio}
+                                  </span>
+                                )}
+                              </div>
+                            </TableCell>
                             <TableCell className="font-semibold text-muted-foreground">
                               <div>
                                 <span>{item.numeroFactura}</span>
