@@ -167,6 +167,21 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
     return localStorage.getItem('mapa_chofer_minimized') === 'true';
   });
 
+  // Estado para minimizar/maximizar el panel "Ruta de Entregas" (minimizado por defecto en móvil)
+  const [isRoutePanelMinimized, setIsRoutePanelMinimized] = useState(() => {
+    const saved = localStorage.getItem('ruta_entregas_minimized');
+    if (saved !== null) return saved === 'true';
+    return typeof window !== 'undefined' ? window.innerWidth < 1024 : true;
+  });
+
+  const toggleRoutePanelMinimize = () => {
+    setIsRoutePanelMinimized(prev => {
+      const next = !prev;
+      localStorage.setItem('ruta_entregas_minimized', String(next));
+      return next;
+    });
+  };
+
   // Helper to calculate distance between two coordinates in km (Haversine formula)
   const getDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
     const R = 6371; // Radio de la Tierra en km
@@ -1364,14 +1379,14 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
 
   return (
     <>
-      <Card className="w-full border-border/40 shadow-sm mb-6 transition-all duration-300">
-      <CardHeader className="pb-2 border-b border-border/30">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <Card className="w-full border-border/40 shadow-xs sm:shadow-sm mb-0 transition-all duration-300">
+      <CardHeader className="p-3 sm:p-5 pb-2.5 sm:pb-3 border-b border-border/30">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
           <div className="flex items-center justify-between w-full sm:w-auto">
-            <div>
-              <CardTitle className="text-base font-semibold flex items-center gap-2 text-royal-blue dark:text-white">
-                <MapIcon className="h-5 w-5 text-blue-500" />
-                Mapa de Entregas Pendientes
+            <div className="min-w-0">
+              <CardTitle className="text-sm sm:text-base font-semibold flex items-center gap-1.5 sm:gap-2 text-royal-blue dark:text-white truncate">
+                <MapIcon className="h-4 w-4 sm:h-5 sm:w-5 text-blue-500 shrink-0" />
+                <span className="truncate">Mapa de Entregas Pendientes</span>
               </CardTitle>
               <CardDescription className="text-xs hidden md:block">
                 Toca o haz clic sobre una provincia activa para ver los clientes y abrir su ubicación geográfica.
@@ -1382,20 +1397,20 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
               variant="ghost"
               size="sm"
               onClick={toggleMapMinimize}
-              className="sm:hidden text-muted-foreground hover:text-foreground h-8 w-8 p-0"
+              className="sm:hidden text-muted-foreground hover:text-foreground h-7 w-7 p-0 shrink-0"
               title={isMapMinimized ? "Maximizar Mapa" : "Minimizar Mapa"}
             >
               {isMapMinimized ? <Maximize2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
             </Button>
           </div>
           
-          <div className="flex flex-wrap items-center gap-3 justify-between sm:justify-end w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 justify-between sm:justify-end w-full sm:w-auto">
             {/* Selector de tipo de mapa */}
-            <div className="flex items-center border border-slate-200 rounded-lg p-1 bg-slate-50/80">
+            <div className="grid grid-cols-2 sm:flex items-center border border-slate-200 dark:border-white/[0.08] rounded-lg p-0.5 sm:p-1 bg-slate-50/80 dark:bg-[#0D1017] w-full sm:w-auto gap-1 sm:gap-0">
               <Button
                 variant={mapType === 'streets' ? 'default' : 'ghost'}
                 size="sm"
-                className={`text-[11px] h-7 px-3 rounded-md font-bold transition-all duration-150 ${mapType === 'streets' ? 'bg-royal-blue text-white hover:bg-royal-blue/90 shadow-sm' : 'text-slate-500 hover:text-royal-blue hover:bg-slate-100'}`}
+                className={`text-xs sm:text-[11px] h-7 px-2.5 sm:px-3 rounded-md font-bold transition-all duration-150 ${mapType === 'streets' ? 'bg-royal-blue text-white hover:bg-royal-blue/90 dark:ring-1 dark:ring-white/15 shadow-xs' : 'bg-transparent text-slate-600 dark:text-zinc-400 hover:text-royal-blue dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'}`}
                 onClick={() => setMapType('streets')}
               >
                 <MapIcon className={`h-3.5 w-3.5 mr-1 ${mapType === 'streets' ? 'text-royal-yellow' : ''}`} />
@@ -1404,7 +1419,7 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
               <Button
                 variant={mapType === 'svg' ? 'default' : 'ghost'}
                 size="sm"
-                className={`text-[11px] h-7 px-3 rounded-md font-bold transition-all duration-150 ${mapType === 'svg' ? 'bg-royal-blue text-white hover:bg-royal-blue/90 shadow-sm' : 'text-slate-500 hover:text-royal-blue hover:bg-slate-100'}`}
+                className={`text-xs sm:text-[11px] h-7 px-2.5 sm:px-3 rounded-md font-bold transition-all duration-150 ${mapType === 'svg' ? 'bg-royal-blue text-white hover:bg-royal-blue/90 dark:ring-1 dark:ring-white/15 shadow-xs' : 'bg-transparent text-slate-600 dark:text-zinc-400 hover:text-royal-blue dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'}`}
                 onClick={() => setMapType('svg')}
               >
                 <MapPin className={`h-3.5 w-3.5 mr-1 ${mapType === 'svg' ? 'text-royal-yellow' : ''}`} />
@@ -1455,20 +1470,18 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
       </CardHeader>
 
       {!isMapMinimized && (
-        <CardContent className="pt-4">
-
-
+        <CardContent className="p-2.5 sm:p-5 pt-2.5 sm:pt-4">
           {loadingMap ? (
-            <div className="h-[350px] flex flex-col items-center justify-center gap-2 text-muted-foreground">
+            <div className="h-[230px] sm:h-[340px] flex flex-col items-center justify-center gap-2 text-muted-foreground">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
               <p className="text-sm">Cargando mapa interactivo...</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 sm:gap-5">
               {/* Contenedor del Mapa */}
               <div 
                 ref={mapContainerRef}
-                className={`lg:col-span-3 relative h-[320px] sm:h-[380px] bg-royal-light dark:bg-muted/10 rounded-xl border border-border/50 overflow-hidden flex items-center justify-center select-none touch-none ${isDraggingMap ? 'cursor-grabbing' : 'cursor-grab'}`}
+                className={`lg:col-span-3 relative h-[230px] sm:h-[340px] lg:h-[380px] bg-royal-light dark:bg-muted/10 rounded-xl border border-border/50 overflow-hidden flex items-center justify-center select-none touch-none ${isDraggingMap ? 'cursor-grabbing' : 'cursor-grab'}`}
                 onMouseMove={handleMouseMove}
                 onMouseDown={handleMouseDown}
                 onMouseUp={handleMouseUp}
@@ -1727,92 +1740,152 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                 )}
               </div>
 
-              {/* Panel Lateral - Ruta de Entregas */}
-              <div className="flex flex-col h-[320px] sm:h-[380px] border border-border/50 rounded-xl overflow-hidden bg-card shadow-sm">
-                <div className="bg-white border-b border-border/50 p-3 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 bg-royal-blue rounded-lg shadow-sm">
-                        <MapPin className="h-4 w-4 text-royal-yellow animate-pulse" />
+              {/* Panel Lateral - Ruta de Entregas (minimizable) */}
+              <div
+                className={`flex flex-col ${
+                  isRoutePanelMinimized ? 'h-auto' : 'max-h-[300px] lg:h-[380px] lg:max-h-none'
+                } border border-border/50 dark:border-white/[0.08] rounded-xl overflow-hidden bg-card dark:bg-[#161922] shadow-xs sm:shadow-sm transition-all`}
+              >
+                <div
+                  className={`bg-white dark:bg-[#161922] ${
+                    isRoutePanelMinimized ? '' : 'border-b border-border/50 dark:border-white/[0.08]'
+                  } p-2.5 sm:p-3 flex flex-col gap-2`}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={toggleRoutePanelMinimize}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleRoutePanelMinimize();
+                      }
+                    }}
+                    className="flex items-center justify-between gap-2 cursor-pointer select-none"
+                    title={isRoutePanelMinimized ? 'Expandir Ruta de Entregas' : 'Minimizar Ruta de Entregas'}
+                  >
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <div className="p-1 sm:p-1.5 bg-royal-blue dark:ring-1 dark:ring-royal-yellow/30 rounded-lg shadow-xs shrink-0">
+                        <MapPin className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-royal-yellow animate-pulse" />
                       </div>
-                      <span className="text-xs font-bold tracking-wider uppercase text-royal-blue">
+                      <span className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-royal-blue dark:text-white truncate">
                         Ruta de Entregas
                       </span>
                     </div>
-                    <Badge variant="secondary" className="bg-royal-blue text-white text-[10px] font-bold px-2 py-0.5 border border-royal-blue">
-                      {routeViewMode === 'clients' 
-                        ? `${rankingClientes.length} Clientes` 
-                        : isRouteStarted 
-                          ? `${optimizedRoute.length} Paradas` 
-                          : `${optimizedRoute.length} Destinos`}
-                    </Badge>
-                  </div>
-                  
-                  {/* Filtro de Rutas */}
-                  {availableRoutes.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mt-0.5 mb-1">
-                      {availableRoutes.map(ruta => (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {availableRoutes.length === 1 && (
                         <button
-                          key={ruta}
-                          onClick={() => {
-                            setSelectedRoutes(prev => 
-                              prev.includes(ruta) 
-                                ? prev.filter(r => r !== ruta) 
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const ruta = availableRoutes[0];
+                            setSelectedRoutes(prev =>
+                              prev.includes(ruta)
+                                ? prev.filter(r => r !== ruta)
                                 : [...prev, ruta]
                             );
-                            // Limpiar ruta optimizada si cambian los filtros
                             if (optimizedRoute.length > 0) {
                               setOptimizedRoute([]);
                               setRouteViewMode('clients');
                             }
                           }}
                           className={`px-2 py-0.5 text-[10px] font-bold rounded-full border transition-colors ${
-                            selectedRoutes.includes(ruta)
-                              ? 'bg-royal-blue text-white border-royal-blue shadow-sm'
-                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-royal-blue hover:text-royal-blue'
+                            selectedRoutes.includes(availableRoutes[0])
+                              ? 'bg-slate-100 dark:bg-white/[0.08] text-royal-blue dark:text-zinc-200 border-royal-blue/30 dark:border-white/15'
+                              : 'bg-slate-50 dark:bg-white/[0.03] text-slate-400 border-slate-200 dark:border-white/10'
                           }`}
                         >
-                          {ruta === 'Sin Ruta' ? ruta : `Ruta ${ruta}`}
+                          {availableRoutes[0] === 'Sin Ruta' ? availableRoutes[0] : `Ruta ${availableRoutes[0]}`}
                         </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Selector de pestañas */}
-                  <div className="flex bg-slate-100/80 rounded-lg p-1 border border-slate-200">
-                    <button
-                      className={`flex-1 text-[10px] py-1.5 rounded-md font-bold transition-all ${
-                        routeViewMode === 'clients' 
-                          ? 'bg-white text-royal-blue shadow-sm border border-slate-200/60' 
-                          : 'text-slate-500 hover:text-royal-blue'
-                      }`}
-                      onClick={() => setRouteViewMode('clients')}
-                    >
-                      Clientes
-                    </button>
-                    <button
-                      className={`flex-1 text-[10px] py-1.5 rounded-md font-bold transition-all flex items-center justify-center gap-1 ${
-                        routeViewMode === 'optimized' 
-                          ? 'bg-white text-royal-blue shadow-sm border border-slate-200/60' 
-                          : 'text-slate-500 hover:text-royal-blue'
-                      }`}
-                      onClick={() => {
-                        if (optimizedRoute.length > 0) {
-                          setRouteViewMode('optimized');
-                        } else {
-                          handleCreateRoute();
-                        }
-                      }}
-                    >
-                      <span>Ruta Optimizada</span>
-                      {optimizedRoute.length > 0 && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-royal-yellow"></span>
                       )}
-                    </button>
+                      <Badge variant="secondary" className="bg-royal-blue text-white text-[10px] font-bold px-2 py-0.5 border border-royal-blue dark:border-royal-yellow/30">
+                        {routeViewMode === 'clients' 
+                          ? `${rankingClientes.length} Clientes` 
+                          : isRouteStarted 
+                            ? `${optimizedRoute.length} Paradas` 
+                            : `${optimizedRoute.length} Destinos`}
+                      </Badge>
+                      <span className="inline-flex items-center justify-center h-6 w-6 rounded-md text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">
+                        {isRoutePanelMinimized ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronUp className="h-4 w-4" />
+                        )}
+                      </span>
+                    </div>
                   </div>
+                  
+                  {!isRoutePanelMinimized && (
+                    <>
+                      {/* Filtro de Rutas (solo fila aparte cuando hay múltiples rutas) */}
+                      {availableRoutes.length > 1 && (
+                        <div className="flex flex-wrap gap-1">
+                          {availableRoutes.map(ruta => (
+                            <button
+                              key={ruta}
+                              onClick={() => {
+                                setSelectedRoutes(prev => 
+                                  prev.includes(ruta) 
+                                    ? prev.filter(r => r !== ruta) 
+                                    : [...prev, ruta]
+                                );
+                                // Limpiar ruta optimizada si cambian los filtros
+                                if (optimizedRoute.length > 0) {
+                                  setOptimizedRoute([]);
+                                  setRouteViewMode('clients');
+                                }
+                              }}
+                              className={`px-2 py-0.5 text-[10px] font-bold rounded-full border transition-colors ${
+                                selectedRoutes.includes(ruta)
+                                  ? 'bg-royal-blue text-white border-royal-blue dark:border-royal-yellow/35 shadow-xs'
+                                  : 'bg-slate-50 dark:bg-white/[0.05] text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-white/10 hover:border-royal-blue hover:text-royal-blue dark:hover:text-white'
+                              }`}
+                            >
+                              {ruta === 'Sin Ruta' ? ruta : `Ruta ${ruta}`}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Selector de pestañas */}
+                      <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1017] rounded-lg p-0.5 sm:p-1 border border-slate-200 dark:border-white/[0.08] gap-1">
+                        <button
+                          type="button"
+                          className={`text-[11px] py-1.5 rounded-md font-bold transition-all ${
+                            routeViewMode === 'clients' 
+                              ? 'bg-white dark:bg-royal-blue text-royal-blue dark:text-white shadow-xs border border-slate-200/70 dark:border-white/15' 
+                              : 'bg-transparent text-slate-500 dark:text-zinc-400 hover:text-royal-blue dark:hover:text-white'
+                          }`}
+                          onClick={() => setRouteViewMode('clients')}
+                        >
+                          Clientes
+                        </button>
+                        <button
+                          type="button"
+                          className={`text-[11px] py-1.5 rounded-md font-bold transition-all flex items-center justify-center gap-1 ${
+                            routeViewMode === 'optimized' 
+                              ? 'bg-white dark:bg-royal-blue text-royal-blue dark:text-white shadow-xs border border-slate-200/70 dark:border-white/15' 
+                              : 'bg-transparent text-slate-500 dark:text-zinc-400 hover:text-royal-blue dark:hover:text-white'
+                          }`}
+                          onClick={() => {
+                            if (optimizedRoute.length > 0) {
+                              setRouteViewMode('optimized');
+                            } else {
+                              handleCreateRoute();
+                            }
+                          }}
+                        >
+                          <span>Ruta Optimizada</span>
+                          {optimizedRoute.length > 0 && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-royal-yellow"></span>
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                {routeViewMode === 'clients' ? (
+                {!isRoutePanelMinimized && (routeViewMode === 'clients' ? (
                   <div className="flex-1 flex flex-col overflow-hidden">
                     {rankingClientes.filter(c => !c.ubicacion).length > 0 && (
                       <div className="bg-red-50 border-b border-red-100 p-2 flex items-start gap-2 shadow-inner shrink-0">
@@ -1832,7 +1905,7 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                         rankingClientes.map((client, index) => (
                           <div 
                             key={client.numeroCliente || client.razonSocial} 
-                            className={`p-3 transition-colors hover:bg-muted/40 cursor-pointer flex items-center justify-between text-xs ${selectedClientDetail?.numeroCliente === client.numeroCliente ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
+                            className={`px-2.5 py-2 sm:p-3 transition-colors hover:bg-muted/40 cursor-pointer flex items-center justify-between gap-2 text-xs ${selectedClientDetail?.numeroCliente === client.numeroCliente ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
                             onClick={() => setSelectedClientDetail(client as any)}
                           >
                             <div className="min-w-0">
@@ -1846,7 +1919,7 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                                 )}
                               </div>
                             </div>
-                            <Badge className="bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-100 font-bold shrink-0">
+                            <Badge className="bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-100 font-bold shrink-0 text-[10px] px-2 py-0.5">
                               {client.totalBultos} bultos
                             </Badge>
                           </div>
@@ -1854,7 +1927,7 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                       )}
                     </div>
                     {rankingClientes.length > 0 && (
-                      <div className="p-2.5 bg-slate-50 dark:bg-slate-900 border-t border-border/50">
+                      <div className="p-2 bg-slate-50 dark:bg-slate-900 border-t border-border/50">
                         <Button 
                           onClick={handleCreateRoute}
                           disabled={isOptimizing || clientsWithCoordinates.length === 0}
@@ -1873,22 +1946,22 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                         {isActiveRouteSuspended ? (
                           <Button 
                             onClick={handleResumeRoute} 
-                            className="w-full bg-royal-blue hover:bg-royal-blue/90 text-white font-bold h-10 shadow"
+                            className="w-full bg-royal-blue hover:bg-[#132E61] text-white dark:border dark:border-royal-yellow/35 font-bold h-9 sm:h-10 text-xs sm:text-sm shadow-xs"
                             size="sm"
                           >
-                            <Navigation className="mr-2 h-4 w-4 fill-current" /> Continuar Navegación (Parada {savedStopIndex + 1})
+                            <Navigation className="mr-1.5 h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current text-royal-yellow" /> Continuar Navegación (Parada {savedStopIndex + 1})
                           </Button>
                         ) : (
                           <Button 
                             onClick={() => setShowNavChoiceDialog(true)} 
                             disabled={isStartingRoute}
-                            className="w-full bg-royal-blue hover:bg-royal-blue/90 text-white font-bold h-10 shadow transition-all"
+                            className="w-full bg-royal-blue hover:bg-[#132E61] text-white dark:border dark:border-royal-yellow/35 font-bold h-9 sm:h-10 text-xs sm:text-sm shadow-xs transition-all"
                             size="sm"
                           >
                             {isStartingRoute ? (
-                              <><RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Procesando...</>
+                              <><RefreshCw className="mr-1.5 h-3.5 w-3.5 sm:h-4 sm:w-4 animate-spin" /> Procesando...</>
                             ) : (
-                              <><Navigation className="mr-2 h-4 w-4 fill-current" /> Iniciar Ruta</>
+                              <><Navigation className="mr-1.5 h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current text-royal-yellow" /> Iniciar Ruta</>
                             )}
                           </Button>
                         )}
@@ -1905,11 +1978,11 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                         optimizedRoute.map((client, index) => (
                           <div 
                             key={client.numeroCliente} 
-                            className={`p-3 transition-colors hover:bg-muted/40 cursor-pointer flex items-center justify-between text-xs ${selectedClientDetail?.numeroCliente === client.numeroCliente ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
+                            className={`px-2.5 py-2 sm:p-3 transition-colors hover:bg-muted/40 cursor-pointer flex items-center justify-between text-xs ${selectedClientDetail?.numeroCliente === client.numeroCliente ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
                             onClick={() => setSelectedClientDetail(client)}
                           >
                             <div className="min-w-0 pr-2">
-                              <p className="font-bold text-foreground truncate">
+                              <p className="font-bold text-foreground truncate text-xs">
                                 {index + 1}. {client.razonSocial}
                               </p>
                               <p className="text-[10px] text-muted-foreground flex flex-wrap items-center gap-1.5">
@@ -1925,7 +1998,7 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                                 )}
                               </p>
                             </div>
-                            <Badge className="bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-100 font-bold shrink-0 text-[10px]">
+                            <Badge className="bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-100 font-bold shrink-0 text-[10px] px-2 py-0.5">
                               Paso {index + 1}
                             </Badge>
                           </div>
@@ -1933,7 +2006,7 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                       )}
                     </div>
                     {optimizedRoute.length > 0 && (
-                      <div className="p-2 bg-slate-50 dark:bg-slate-900 border-t border-border/50 flex flex-col gap-1.5">
+                      <div className="p-1.5 bg-slate-50 dark:bg-slate-900 border-t border-border/50 flex flex-col">
                         <Button 
                           variant="ghost"
                           onClick={() => {
@@ -1949,14 +2022,14 @@ export const MapaChoferEntregas: React.FC<MapaChoferEntregasProps> = ({
                               userMarkerRef.current = null;
                             }
                           }}
-                          className="w-full text-[10px] h-7 text-muted-foreground hover:text-foreground hover:bg-transparent"
+                          className="w-full text-[11px] h-7 text-muted-foreground hover:text-foreground hover:bg-transparent"
                         >
                           Limpiar Ruta
                         </Button>
                       </div>
                     )}
                   </div>
-                )}
+                ))}
               </div>
             </div>
           )}

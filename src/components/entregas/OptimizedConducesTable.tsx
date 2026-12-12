@@ -336,7 +336,7 @@ export const OptimizedConducesTable = memo(({
   // Vista móvil con tarjetas
   if (isMobile) {
     return (
-      <div className="flex flex-col gap-3 p-2">
+      <div className="flex flex-col gap-2.5 p-1.5">
         {conduces.map((conduce) => (
           <MobileConduceCard
             key={conduce.id}

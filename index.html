@@ -33,7 +33,7 @@
     
     <!-- Preload critical above-the-fold images - LCP optimization -->
     <link rel="preload" as="image" href="/lovable-uploads/logo.webp" type="image/webp" fetchpriority="high">
-    <link rel="preload" as="image" href="/TransporteRoyalLogo.png" type="image/png" fetchpriority="high">
+    <link rel="preload" as="image" href="/TransporteRoyalLogo.png?v=2" type="image/png" fetchpriority="high">
     
     <!-- Optimized font loading for FCP -->
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -81,10 +81,10 @@
       
       /* Critical header styles for immediate LCP */
       header {
-        background-color: hsl(221 70% 15%);
+        background-color: #0A1F44;
         color: hsl(210 40% 98%);
-        padding: 1rem 0;
-        border-bottom: 1px solid hsl(221 65% 25%);
+        padding: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         will-change: transform;
       }
       

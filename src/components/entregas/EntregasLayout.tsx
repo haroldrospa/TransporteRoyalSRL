@@ -27,7 +27,7 @@ export const EntregasLayout = ({
       </div>
 
       {/* Main Content */}
-      <div className="container max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <div className="container max-w-7xl mx-auto px-3 md:px-4 py-3 md:py-6 space-y-3 md:space-y-6">
         {/* Alerts Section */}
         {alerts && (
           <div>
@@ -36,7 +36,7 @@ export const EntregasLayout = ({
         )}
 
         {/* Stats Section */}
-        <div className="bg-card rounded-lg border shadow-sm p-6">
+        <div className="bg-card rounded-lg border shadow-sm p-2.5 md:p-6">
           {stats}
         </div>
 

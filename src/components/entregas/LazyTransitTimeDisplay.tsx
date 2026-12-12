@@ -14,13 +14,13 @@ export const LazyTransitTimeDisplay = memo(({ fechaEntrega, estado }: LazyTransi
   const getTimeColor = useMemo(() => {
     switch (transitInfo.status) {
       case 'normal':
-        return 'text-emerald-700 bg-emerald-50 border border-emerald-200/50';
+        return 'text-emerald-700 bg-emerald-50 border border-emerald-200/50 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30';
       case 'warning':
-        return 'text-amber-700 bg-amber-50 border border-amber-200/50';
+        return 'text-amber-700 bg-amber-50 border border-amber-200/50 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30';
       case 'expired':
-        return 'text-rose-700 bg-rose-50 border border-rose-200/50';
+        return 'text-rose-700 bg-rose-50 border border-rose-200/50 dark:text-rose-300 dark:bg-rose-500/15 dark:border-rose-500/30';
       default:
-        return 'text-slate-700 bg-slate-50 border border-slate-200/50';
+        return 'text-slate-700 bg-slate-50 border border-slate-200/50 dark:text-slate-300 dark:bg-white/10 dark:border-white/15';
     }
   }, [transitInfo.status]);
 

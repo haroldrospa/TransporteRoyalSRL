@@ -18,10 +18,8 @@ export const getMapTileUrl = (isDark: boolean, customKey?: string): string => {
       ? `https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(key)}`
       : `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(key)}`;
   }
-  // Si no hay API key configurada, usar OpenStreetMap estándar para evitar marcas de agua
-  return isDark
-    ? 'https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png'
-    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  // Si no hay API key configurada, usar OpenStreetMap estándar (en modo oscuro se oscurece por CSS) para evitar marcas de agua
+  return 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 };
 
 export const fetchAppConfig = async (): Promise<AppConfig | null> => {

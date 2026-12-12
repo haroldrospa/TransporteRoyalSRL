@@ -32,7 +32,7 @@ export const EntregasTableWrapper = ({
   nearestClientConduceId
 }: EntregasTableWrapperProps) => {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-x-auto w-full">
+    <div className="md:rounded-lg md:border md:border-slate-200 dark:md:border-white/[0.08] md:bg-white dark:md:bg-[#141720] md:shadow-sm overflow-x-auto w-full">
       <OptimizedConducesTable
         conduces={conduces}
         onDelivery={onDelivery}

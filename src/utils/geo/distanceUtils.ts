@@ -21,14 +21,28 @@ export const parseCoordinates = (str?: string | null | any): Coordinates | null 
   }
   if (typeof str !== 'string') return null;
   const trimmed = str.trim();
-  const match = trimmed.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
-  if (!match) return null;
-  const lat = parseFloat(match[1]);
-  const lon = parseFloat(match[2]);
-  if (isNaN(lat) || isNaN(lon)) return null;
-  // Validar rangos geográficos válidos
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-  return { lat, lon };
+
+  // 1. Formato directo "lat, lon" (con o sin paréntesis)
+  const directMatch = trimmed.match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
+  if (directMatch) {
+    const lat = parseFloat(directMatch[1]);
+    const lon = parseFloat(directMatch[2]);
+    if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      return { lat, lon };
+    }
+  }
+
+  // 2. URLs de Google Maps / Waze (?q=lat,lon | query=lat,lon | @lat,lon | ll=lat,lon)
+  const urlMatch = trimmed.match(/(?:@|[?&](?:q|query|ll)=)(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i);
+  if (urlMatch) {
+    const lat = parseFloat(urlMatch[1]);
+    const lon = parseFloat(urlMatch[2]);
+    if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      return { lat, lon };
+    }
+  }
+
+  return null;
 };
 
 /**
@@ -67,23 +81,21 @@ export const formatDistance = (distanceKm: number | null | undefined): string =>
 };
 
 /**
- * Obtiene las coordenadas de un conduce, consultando primero el conduce y luego la caché del cliente.
+ * Obtiene las coordenadas de un conduce, priorizando la caché actualizada del cliente y luego el conduce.
  */
 export const getConduceCoordinates = (
   conduce: Conduce,
-  clientResolver?: (numeroCliente: string) => Cliente | null
+  clientResolver?: (numeroCliente: string) => Cliente | null | undefined
 ): Coordinates | null => {
-  // 1. Verificar si conduce tiene coordenadas válidas directamente
-  const fromConduce = parseCoordinates(conduce.ubicacion);
-  if (fromConduce) return fromConduce;
-
-  // 2. Si no, consultar el cliente asociado
+  // 1. Consultar primero el cliente asociado (contiene ubicaciones recién guardadas/actualizadas)
   if (clientResolver && conduce.numeroCliente) {
     const client = clientResolver(conduce.numeroCliente);
     if (client?.ubicacion) {
-      return parseCoordinates(client.ubicacion);
+      const fromClient = parseCoordinates(client.ubicacion);
+      if (fromClient) return fromClient;
     }
   }
 
-  return null;
+  // 2. Si no, verificar si el conduce tiene coordenadas válidas directamente
+  return parseCoordinates(conduce.ubicacion);
 };

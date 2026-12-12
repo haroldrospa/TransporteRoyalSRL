@@ -48,7 +48,7 @@ export const EntregasHeader = ({
               {isAdmin && onRegionChange ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger className="focus:outline-none">
-                    <span className="flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-primary/10 hover:bg-primary/20 transition-colors text-primary text-[10px] md:text-xs font-semibold tracking-wide uppercase cursor-pointer">
+                    <span className="flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-primary/10 dark:bg-royal-blue dark:border dark:border-royal-yellow/35 hover:bg-primary/20 transition-colors text-primary dark:text-royal-yellow text-[10px] md:text-xs font-semibold tracking-wide uppercase cursor-pointer">
                       {regionActual}
                       <ChevronDown className="h-3 w-3" />
                     </span>
@@ -61,7 +61,7 @@ export const EntregasHeader = ({
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <span className="px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-primary/10 text-primary text-[10px] md:text-xs font-semibold tracking-wide uppercase">
+                <span className="px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-primary/10 dark:bg-royal-blue dark:border dark:border-royal-yellow/35 text-primary dark:text-royal-yellow text-[10px] md:text-xs font-semibold tracking-wide uppercase">
                   {regionActual}
                 </span>
               )}
